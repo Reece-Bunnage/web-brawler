@@ -2,7 +2,7 @@
 // authoritative game server over WebSockets on the same port.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room } from './server/room.js';
@@ -22,7 +22,9 @@ const MIME = {
 // /shared is served alongside /client so the browser can import the same
 // simulation modules the server runs (see instructions §5).
 function resolvePath(urlPath) {
-  const clean = normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
+  // posix: URL paths always use "/". Plain normalize() would turn them into
+  // "\" on Windows, so "/" and "/shared/" would never match.
+  const clean = posix.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
   if (clean === '/' || clean === '') return join(ROOT, 'client', 'index.html');
   if (clean.startsWith('/shared/')) return join(ROOT, clean);
   return join(ROOT, 'client', clean);
