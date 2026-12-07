@@ -1134,14 +1134,14 @@ test('held guard stops swings without bounce or stagger after the ninth frame', 
   assert.ok(s.events.some(e => e.type === 'saberBlock' && !e.parry));
 });
 
-test('five throws per fighter, half reach, restored on next round', () => {
+test('five throws per fighter, two-thirds reach, restored on next round', () => {
   let s = throwDuel();
   s.fighters.p2.x = 800;
   const toss = () => ({ p1: input({ throw: true, aimX: 1 }) });
   for (let i = 0; i < 5; i++) {
     s = run(s, 1, toss);
-    s = run(s, 9);
-    assert.ok(Math.abs(s.projectiles[0].x - 690.5) < 0.001);
+    s = run(s, 13);
+    assert.ok(Math.abs(s.projectiles[0].x - 754) < 0.001);
     s = run(s, 15);
     assert.equal(s.fighters.p1.throwsLeft, 4 - i);
   }
@@ -1162,8 +1162,13 @@ test('saber throw: a round trip damages once', () => {
   assert.equal(s.fighters.p1.weaponId, null, 'hands empty while it flies');
   assert.equal(s.projectiles.filter((p) => p.kind === 'saber').length, 1);
   s = run(s, 30);
-  assert.equal(s.fighters.p2.hp, 66);
+  assert.equal(s.fighters.p2.hp, 50);
   assert.equal(s.fighters.p1.weaponId, 'saber');
+  s.fighters.p2.x = 640;
+  s.fighters.p2.vx = 0;
+  s = run(s, 1, () => ({ p1: input({ throw: true, aimX: 1 }) }));
+  s = run(s, 15);
+  assert.equal(s.fighters.p2.alive, false, 'second throw finishes the duel');
 });
 
 test("saber throw: it returns to its owner's hand after a miss", () => {

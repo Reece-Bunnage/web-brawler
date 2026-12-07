@@ -116,10 +116,10 @@ export const SABER_THROW_LIMIT = 5;
 
 // Saber throw (Saber Duel): a boomerang. It flies out, turns, and homes back
 // to its thrower, damaging enemies it touches on the way.
-// Turn before moving on frame 11. Include the launch offset in the old 381px reach.
-export const SABER_THROW_OUT_FRAMES = 11;
+// Travel 254px including launch offset (two thirds of the original 381px).
+export const SABER_THROW_OUT_FRAMES = 15;
 export const SABER_THROW_OFFSET = 24;
-export const SABER_THROW_SPEED = (190.5 - SABER_THROW_OFFSET) / (SABER_THROW_OUT_FRAMES - 1);
+export const SABER_THROW_SPEED = (254 - SABER_THROW_OFFSET) / (SABER_THROW_OUT_FRAMES - 1);
 export const SABER_RETURN_SPEED = 19;     // homing speed on the way back
 export const SABER_THROW_MAX_FRAMES = 240;// failsafe: back in hand after 4 s
 export const SABER_THROW_RADIUS = 18;     // hit circle around the spinning blade

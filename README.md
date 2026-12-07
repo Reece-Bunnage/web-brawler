@@ -30,7 +30,7 @@ Sabers can also **block**: hold right-click (online) and any swing, punch or
 thrown saber coming from the side you face is stopped, without knockback. Blocking in the first 150 ms of guard
 staggers the attacker for 0.4 seconds. Hits from behind still land, you move slower behind
 your guard, and a block lasts at most 1.5 s before it needs a moment to
-recharge. **Throw** (Q) sends your saber out like a boomerang: it deals 34 damage once per opponent per throw (five throws per player per round) and flies back to your hand, but you're empty-handed until
+recharge. **Throw** (Q) sends your saber out like a boomerang: it deals 50 damage once per opponent per throw (five throws per player per round) and flies back to your hand, but you're empty-handed until
 you catch it, and a guard (or a swinging blade) knocks it back.
 
 Levels are defined in `shared/levels.js` — adding one is just another entry

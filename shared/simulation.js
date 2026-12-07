@@ -764,7 +764,7 @@ function stepThrownSaber(state, p) {
         continue;
       }
       const norm = Math.hypot(p.vx, p.vy) || 1;
-      damageFighter(state, victim, Math.ceil(MAX_HP / 3), p.ownerId, {
+      damageFighter(state, victim, MAX_HP / 2, p.ownerId, {
         vx: (p.vx / norm) * WEAPONS.saber.knockback,
         vy: (p.vy / norm) * WEAPONS.saber.knockback - 2,
       });
