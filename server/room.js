@@ -4,8 +4,7 @@
 import { MSG, decode, encode, welcome, lobbyState, errorMsg } from '../shared/protocol.js';
 import { MODE_IDS } from '../shared/modes.js';
 import { GameServer } from './gameServer.js';
-
-const MAX_PLAYERS = 4;
+import { MAX_PLAYERS } from '../shared/constants.js';
 
 export class Room {
   constructor() {
@@ -60,7 +59,7 @@ export class Room {
   handleJoin(socket, msg) {
     if (this.bySocket.has(socket)) return;
     if (this.players.size >= MAX_PLAYERS) {
-      socket.send(encode(errorMsg('Room is full (4 players max).')));
+      socket.send(encode(errorMsg(`Room is full (${MAX_PLAYERS} players max).`)));
       socket.close();
       return;
     }
@@ -89,7 +88,7 @@ export class Room {
     if (this.game) return;
     const players = [...this.players.values()];
     if (players.length < 2 || !players.every((p) => p.ready)) {
-      this.sendTo(player.id, errorMsg('Need 2–4 players, everyone ready.'));
+      this.sendTo(player.id, errorMsg(`Need 2–${MAX_PLAYERS} players, everyone ready.`));
       return;
     }
 

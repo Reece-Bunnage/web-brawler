@@ -963,7 +963,11 @@ export class Renderer {
     const { ctx } = this;
     const mode = getMode(state.modeId);
     const fighters = Object.values(state.fighters);
-    const slotW = 210;
+    // One row of slots along the bottom. Up to five fit at full width; with
+    // more players (up to 8) the slots narrow so the row still fits the stage.
+    const slotW = Math.min(210, Math.floor((STAGE.width - 16) / Math.max(1, fighters.length)));
+    const compact = slotW < 190;
+    const pipGap = compact ? 14 : 16;
     const startX = (STAGE.width - fighters.length * slotW) / 2;
 
     fighters.forEach((f, i) => {
@@ -976,8 +980,9 @@ export class Renderer {
       ctx.fill();
 
       ctx.fillStyle = f.color;
-      ctx.font = 'bold 14px system-ui';
-      ctx.fillText(f.name + (f.weaponId ? ` · ${WEAPONS[f.weaponId].name}` : ''), x + 20, y + 21);
+      ctx.font = compact ? 'bold 12px system-ui' : 'bold 14px system-ui';
+      const label = f.name + (f.weaponId ? ` · ${WEAPONS[f.weaponId].name}` : '');
+      ctx.fillText(fitText(ctx, label, slotW - 36), x + 20, y + 21);
 
       // HP bar — or the respawn countdown while waiting to come back.
       const barW = slotW - 40;
@@ -1002,7 +1007,7 @@ export class Renderer {
         const filled = mode.ladder ? f.ladderLevel ?? 0 : f.roundWins;
         for (let w = 0; w < pips; w++) {
           ctx.beginPath();
-          ctx.arc(x + 26 + w * 16, y + 50, 5, 0, Math.PI * 2);
+          ctx.arc(x + 26 + w * pipGap, y + 50, 5, 0, Math.PI * 2);
           if (w < filled) {
             ctx.fillStyle = f.color;
             ctx.fill();
@@ -1222,6 +1227,14 @@ function drawGunShape(ctx, weaponId, color = '#cdd3ea') {
     default:
       ctx.fillRect(0, -2, 14, 4);
   }
+}
+
+// Shortens text with an ellipsis until it fits maxWidth in the current font.
+function fitText(ctx, text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let s = text;
+  while (s.length > 1 && ctx.measureText(`${s}…`).width > maxWidth) s = s.slice(0, -1);
+  return `${s.trimEnd()}…`;
 }
 
 function hpColor(hp) {

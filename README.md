@@ -1,6 +1,6 @@
 # Stick Fight Web
 
-A 2–4 player Stick Fight-style arena game for the browser. Colored stick
+A 2–8 player Stick Fight-style arena game for the browser. Colored stick
 figures, guns raining from the sky, and last-man-standing rounds. One machine
 runs the server, which both serves the game page and runs the authoritative
 simulation; everyone else just opens a URL.
@@ -62,7 +62,7 @@ share the address with people you trust, and stop the server when you're done.
 - **Local** — two players share one keyboard in one browser. No network
   involved at all (the sim runs in the page), so it's also the quickest way to
   try the game.
-- **Online** — 2–4 players connect to the host's URL, ready up in the lobby
+- **Online** — 2–8 players connect to the host's URL, ready up in the lobby
   (colors are auto-assigned), and the host starts. The server runs the one
   true simulation; clients send inputs and render what the server broadcasts.
 

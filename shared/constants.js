@@ -60,7 +60,12 @@ export const FIGHTER_HURTBOX = { w: 30, h: 62 };   // head + body envelope
 // Matches the renderer's shoulder line (NECK_Y).
 export const GUN_MOUNT_Y = -14;
 export const MAX_HP = 100;
-export const FIGHTER_COLORS = ['#4da6ff', '#ff6b4d', '#7dff7a', '#ffd24d'];
+// One color per player slot; MAX_PLAYERS can't exceed this list's length.
+export const FIGHTER_COLORS = [
+  '#4da6ff', '#ff6b4d', '#7dff7a', '#ffd24d', // blue, red, green, yellow
+  '#b57bff', '#ff5fb7', '#5ff2e6', '#e8e8e8', // purple, pink, teal, white
+];
+export const MAX_PLAYERS = 8;             // online room size
 export const HIT_FLINCH_FRAMES = 6;       // brief control loss when shot
 
 // Punch (unarmed)

@@ -10,7 +10,7 @@ import {
   DASH_FRAMES, DASH_COOLDOWN, AIR_DASHES, WALL_SLIDE_SPEED,
   SAW_DAMAGE, HAZARD_HIT_COOLDOWN, BOUNCE_POWER, JUMP_VELOCITY,
   THROW_DAMAGE, GUN_MOUNT_Y, STAGE,
-  RESPAWN_DELAY_FRAMES,
+  RESPAWN_DELAY_FRAMES, MAX_PLAYERS, FIGHTER_COLORS,
 } from '../shared/constants.js';
 import { LEVELS } from '../shared/levels.js';
 import { MODES } from '../shared/modes.js';
@@ -589,7 +589,7 @@ test('new hazard levels are well-formed and in rotation', () => {
     const level = LEVELS.find((l) => l.id === id);
     assert.ok(level, `${id} exists`);
     assert.ok(Array.isArray(level.hazards) && level.hazards.length > 0, `${id} has hazards`);
-    assert.equal(level.spawnPoints.length, 4, `${id} seats 4 players`);
+    assert.ok(level.spawnPoints.length >= MAX_PLAYERS, `${id} seats ${MAX_PLAYERS} players`);
     for (const h of level.hazards) {
       if (h.type === 'saw') assert.ok(h.r > 0, `${id} saw has a radius`);
       else if (h.type === 'bounce') assert.ok(h.w > 0, `${id} pad has a width`);
@@ -908,6 +908,18 @@ test('predictFighterStep edge-detects a held jump across replayed ticks', () => 
   const jumps = ghost.jumpsRemaining;
   for (let i = 0; i < 10; i++) predictFighterStep(ghost, input({ jump: true }), 0, 'classic');
   assert.equal(ghost.jumpsRemaining, jumps, 'held jump never re-triggers an air jump');
+});
+
+test('every level seats a full room of 8 at distinct spawn points, each in its own color', () => {
+  assert.ok(FIGHTER_COLORS.length >= MAX_PLAYERS, 'a color per player');
+  assert.equal(new Set(FIGHTER_COLORS).size, FIGHTER_COLORS.length, 'colors are distinct');
+  const players = Array.from({ length: MAX_PLAYERS }, (_, i) => ({ id: `p${i + 1}`, name: `P${i + 1}` }));
+  LEVELS.forEach((level, levelIndex) => {
+    assert.ok(level.spawnPoints.length >= MAX_PLAYERS, `${level.id} has ${MAX_PLAYERS} spawn points`);
+    const state = createInitialState(players, 1, levelIndex);
+    const spots = new Set(Object.values(state.fighters).map((f) => `${f.x},${f.y}`));
+    assert.equal(spots.size, MAX_PLAYERS, `${level.id}: no two fighters share a spawn`);
+  });
 });
 
 // --- Runner -----------------------------------------------------------------

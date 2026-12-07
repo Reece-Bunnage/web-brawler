@@ -1,7 +1,7 @@
 // DOM menus: main menu, lobby, results. The in-match HUD is drawn on canvas
 // by renderer.js; this file only handles out-of-match screens in #ui.
 
-import { FIGHTER_COLORS } from '/shared/constants.js';
+import { FIGHTER_COLORS, MAX_PLAYERS } from '/shared/constants.js';
 import { MODES, MODE_IDS, getMode } from '/shared/modes.js';
 
 const root = document.getElementById('ui');
@@ -151,7 +151,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', onReady
     start.disabled = !(players.length >= 2 && players.every((p) => p.ready));
     start.onclick = onStart;
     box.appendChild(start);
-    if (start.disabled) box.appendChild(el('p', 'hint', 'Needs 2–4 players, all ready.'));
+    if (start.disabled) box.appendChild(el('p', 'hint', `Needs 2–${MAX_PLAYERS} players, all ready.`));
   } else {
     box.appendChild(el('p', 'hint', 'Waiting for the host to start…'));
   }
