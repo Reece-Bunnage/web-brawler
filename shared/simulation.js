@@ -18,7 +18,7 @@ import {
   RESPAWN_DELAY_FRAMES, SPAWN_INVULN_FRAMES,
 } from './constants.js';
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
-import { LEVELS, blastBounds } from './levels.js';
+import { LEVELS, blastBounds, levelPool } from './levels.js';
 import { getMode } from './modes.js';
 
 export const EMPTY_INPUT = Object.freeze({
@@ -59,7 +59,8 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
     projectiles: [],  // {id, ownerId, weaponId, x, y, vx, vy, life}
     events: [],
   };
-  state.levelIndex = levelIndex ?? Math.floor(nextRandom(state) * LEVELS.length);
+  const pool = levelPool(mode.levelTag);
+  state.levelIndex = levelIndex ?? pool[Math.floor(nextRandom(state) * pool.length)];
   resetFightersForRound(state);
   return state;
 }
@@ -955,6 +956,11 @@ function stepHazards(state) {
   if (!hazards) return;
   for (const fighter of Object.values(state.fighters)) {
     if (!fighter.alive) continue;
+    // Lava ignores the hit cooldown: touching it is always fatal.
+    if (hazards.some((h) => h.type === 'lava' && rectOverlapsFighter(h, fighter))) {
+      killFighter(state, fighter);
+      continue;
+    }
     if (fighter.hazardCooldown > 0) { fighter.hazardCooldown -= 1; continue; }
     for (const h of hazards) {
       if (h.type !== 'saw') continue;
@@ -970,6 +976,13 @@ function stepHazards(state) {
       break;
     }
   }
+}
+
+function rectOverlapsFighter(r, f) {
+  const halfW = FIGHTER_HURTBOX.w / 2;
+  const halfH = FIGHTER_HURTBOX.h / 2;
+  return f.x + halfW > r.x && f.x - halfW < r.x + r.w
+    && f.y + halfH > r.y && f.y - halfH < r.y + r.h;
 }
 
 // --- Round lifecycle ---------------------------------------------------------------
@@ -1022,11 +1035,13 @@ function beginNextRoundOrEnd(state) {
   state.drops = [];
   state.projectiles = [];
   state.nextSpawnTimer = Math.floor(WEAPON_SPAWN_INTERVAL / 2);
-  // Rotate the map: pick a different level than the one just played.
-  if (LEVELS.length > 1) {
+  // Rotate the map: a different level from this mode's pool than the one
+  // just played.
+  const pool = levelPool(getMode(state.modeId).levelTag);
+  if (pool.length > 1) {
     let next = state.levelIndex;
     while (next === state.levelIndex) {
-      next = Math.floor(nextRandom(state) * LEVELS.length);
+      next = pool[Math.floor(nextRandom(state) * pool.length)];
     }
     state.levelIndex = next;
   }

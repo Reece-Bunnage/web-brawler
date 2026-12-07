@@ -16,6 +16,7 @@
 //   ladder,           // (gun game) weaponId per kill rung; null = fists (final rung)
 //   bomb,             // (hot potato) { initialFuse, rearmFuse, passImmunity } in frames
 //   equip,            // weaponId everyone holds at round start (saber duel)
+//   levelTag,         // plays only levels with this tag (see levelPool in levels.js)
 // }
 
 export const MODES = {
@@ -51,6 +52,7 @@ export const MODES = {
     weaponSpawns: false, pickups: false, throwEnabled: false,
     respawn: false, rounds: true, winCondition: 'roundWins',
     equip: 'saber', // everyone starts each round holding this weapon
+    levelTag: 'saber', // duels on its own sci-fi arenas
   },
   hotpotato: {
     id: 'hotpotato', name: 'Hot Potato',

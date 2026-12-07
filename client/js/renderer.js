@@ -255,6 +255,7 @@ export class Renderer {
     ctx.save();
     ctx.translate(sx, sy);
     this.camera.applyTransform(ctx);
+    this.drawGlows(level);
     this.drawStage(level);
     this.drawHazards(level, state.tick ?? 0);
     for (const drop of state.drops ?? []) this.drawDrop(drop, state.tick ?? 0);
@@ -285,11 +286,14 @@ export class Renderer {
     const { ctx, camera } = this;
     const world = worldSize(level);
 
+    const theme = level.theme ?? {};
+    const [skyTop, skyBottom] = theme.sky ?? ['#1a1e2e', '#0f1119'];
     const sky = ctx.createLinearGradient(0, 0, 0, this.canvas.height);
-    sky.addColorStop(0, '#1a1e2e');
-    sky.addColorStop(1, '#0f1119');
+    sky.addColorStop(0, skyTop);
+    sky.addColorStop(1, skyBottom);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    for (const sun of theme.suns ?? []) this.drawSun(sun);
 
     for (const layer of this._backgroundLayers(level)) {
       const f = layer.factor;
@@ -316,6 +320,61 @@ export class Renderer {
       ctx.restore();
     }
     ctx.globalAlpha = 1;
+    if (theme.snow) this.drawSnow();
+  }
+
+  // A sun with a soft halo, pinned to the view (it's too far away to parallax).
+  drawSun({ x, y, r, color }) {
+    const { ctx } = this;
+    const cx = x * this.canvas.width;
+    const cy = y * this.canvas.height;
+    const halo = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * 3.2);
+    halo.addColorStop(0, color);
+    halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Drifting snowflakes in screen space; positions come from a fixed seed
+  // plus the clock, so there's nothing to simulate or sync.
+  drawSnow() {
+    const { ctx } = this;
+    const t = performance.now() / 1000;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    ctx.fillStyle = '#ffffff';
+    for (let i = 0; i < 90; i++) {
+      const seed = (i * 2654435761) >>> 0;
+      const speed = 30 + (seed % 50);
+      const size = 1 + ((seed >>> 8) % 3);
+      const x = ((seed % w) + Math.sin(t * 0.8 + i) * 18 + t * 12) % w;
+      const y = (((seed >>> 4) % h) + t * speed) % h;
+      ctx.globalAlpha = 0.45 + ((seed >>> 12) % 40) / 100;
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // World-space radial light (a reactor core, a lava glow), behind the stage.
+  drawGlows(level) {
+    const { ctx } = this;
+    for (const g of level.theme?.glows ?? []) {
+      const grad = ctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, g.r);
+      grad.addColorStop(0, g.color);
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(g.x - g.r, g.y - g.r, g.r * 2, g.r * 2);
+    }
   }
 
   _backgroundLayers(level) {
@@ -325,7 +384,7 @@ export class Renderer {
     const world = worldSize(level);
     const rng = mulberry32(hashString(level.id));
     const stars = [];
-    const starCount = Math.round(40 * world.width / 1280);
+    const starCount = level.theme?.stars === false ? 0 : Math.round(40 * world.width / 1280);
     for (let i = 0; i < starCount; i++) {
       stars.push({
         x: -200 + rng() * (world.width + 400),
@@ -353,10 +412,11 @@ export class Renderer {
     };
     const far = Math.round(10 * world.width / 1280);
     const near = Math.round(6 * world.width / 1280);
+    const haze = level.theme?.haze ?? '#12141d';
     layers = [
       { factor: 0.12, shapes: stars },
-      { factor: 0.3, shapes: silhouettes(far, 120, 360, mixHex(level.accent, '#12141d', 0.75), 1) },
-      { factor: 0.55, shapes: silhouettes(near, 60, 220, mixHex(level.accent, '#12141d', 0.55), 0.9) },
+      { factor: 0.3, shapes: silhouettes(far, 120, 360, mixHex(level.accent, haze, 0.75), 1) },
+      { factor: 0.55, shapes: silhouettes(near, 60, 220, mixHex(level.accent, haze, 0.55), 0.9) },
     ];
     this._bgCache.set(level.id, layers);
     return layers;
@@ -364,14 +424,15 @@ export class Renderer {
 
   drawStage(level) {
     const { ctx } = this;
+    const edge = level.theme?.edge ?? '#565d7d';
     for (const s of level.solids) {
       ctx.fillStyle = level.accent;
       ctx.fillRect(s.x, s.y, s.w, s.h);
-      ctx.fillStyle = '#565d7d';
+      ctx.fillStyle = edge;
       ctx.fillRect(s.x, s.y, s.w, 6);
     }
     for (const p of level.platforms) {
-      ctx.fillStyle = '#565d7d';
+      ctx.fillStyle = edge;
       ctx.fillRect(p.x, p.y, p.w, p.h);
     }
   }
@@ -381,7 +442,37 @@ export class Renderer {
     for (const h of level.hazards ?? []) {
       if (h.type === 'saw') this.drawSaw(h, tick);
       else if (h.type === 'bounce') this.drawBouncePad(h, tick);
+      else if (h.type === 'lava') this.drawLava(h, tick);
     }
+  }
+
+  // Molten pool: a hot gradient with a wavy, glowing surface and bubbles.
+  drawLava(h, tick) {
+    const { ctx } = this;
+    const grad = ctx.createLinearGradient(0, h.y, 0, h.y + h.h);
+    grad.addColorStop(0, '#ffb03a');
+    grad.addColorStop(0.35, '#ff5a1f');
+    grad.addColorStop(1, '#8a1405');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(h.x, h.y + h.h);
+    for (let x = 0; x <= h.w; x += 16) {
+      ctx.lineTo(h.x + x, h.y + Math.sin(x * 0.05 + tick * 0.08) * 4);
+    }
+    ctx.lineTo(h.x + h.w, h.y + h.h);
+    ctx.closePath();
+    ctx.fill();
+    // Bubbles rising and popping along the surface.
+    ctx.fillStyle = 'rgba(255, 220, 120, 0.8)';
+    for (let i = 0; i < 6; i++) {
+      const phase = (tick * 0.02 + i * 0.37) % 1;
+      const bx = h.x + ((i * 97 + 23) % h.w);
+      ctx.globalAlpha = 1 - phase;
+      ctx.beginPath();
+      ctx.arc(bx, h.y + 10 - phase * 14, 2 + phase * 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   drawSaw(h, tick) {

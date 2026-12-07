@@ -9,10 +9,18 @@ Punch or shoot the other sticks until you're the only one left — that's a
 round. First to **5 rounds** wins the match. Guns parachute in every few
 seconds; walk over one to grab it. Watch the bazooka: the blast hurts you too.
 
-The map changes every round, rotating through five levels: **Classic**,
-**Twin Towers** (mind the gap), **Islands**, **The Pit**, and **Skyline**.
-Levels are defined in `shared/levels.js` — adding a sixth is just another
-entry in that file.
+The map changes every round. Most modes rotate through **Classic**, **Twin
+Towers** (mind the gap), **Islands**, **The Pit**, **Skyline**, **The
+Canyon**, **Sawmill**, **The Foundry**, and **The Gauntlet**.
+
+**Saber Duel** has its own sci-fi arenas: **Desert Outpost** (twin suns),
+**Lava Refinery** (touch the lava and you're out), **Reactor Shaft** (a
+bottomless shaft down the middle), and **Ice Base** (launch pads up to the
+gantry).
+
+Levels are defined in `shared/levels.js` — adding one is just another entry
+in that file. Give a level a `tag` to reserve it for modes with a matching
+`levelTag` in `shared/modes.js`, and a `theme` for its own sky and lighting.
 
 ## Prerequisites
 

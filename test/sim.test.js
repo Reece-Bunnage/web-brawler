@@ -922,6 +922,44 @@ test('every level seats a full room of 8 at distinct spawn points, each in its o
   });
 });
 
+test('saber duel plays only the saber arenas, round after round; other modes never do', () => {
+  const saberIds = new Set(LEVELS.filter((l) => l.tag === 'saber').map((l) => l.id));
+  assert.ok(saberIds.size >= 4, 'at least four saber arenas');
+  const seen = (modeId) => {
+    const ids = new Set()
+    for (let seed = 1; seed <= 40; seed++) {
+      let s = modeState(modeId, ['p1', 'p2'], seed, null);
+      ids.add(LEVELS[s.levelIndex].id);
+      for (let round = 0; round < 3; round++) {
+        skipCountdown(s);
+        s.fighters.p2.hp = 0; s.fighters.p2.alive = false; // p2 drops: round over
+        s = run(s, ROUND_END_LINGER + 4);
+        ids.add(LEVELS[s.levelIndex].id);
+      }
+    }
+    return ids;
+  };
+  const saber = seen('saber');
+  assert.ok([...saber].every((id) => saberIds.has(id)), `saber stayed on saber arenas: ${[...saber]}`);
+  assert.equal(saber.size, saberIds.size, 'saber rotates through every arena');
+  for (const modeId of ['classic', 'melee', 'hotpotato']) {
+    assert.ok([...seen(modeId)].every((id) => !saberIds.has(id)), `${modeId} never lands on a saber arena`);
+  }
+});
+
+test('lava is instantly fatal, cooldown or not', () => {
+  const idx = LEVELS.findIndex((l) => l.id === 'refinery');
+  let s = modeState('saber', ['p1', 'p2', 'p3'], 1, idx);
+  skipCountdown(s);
+  const lava = LEVELS[idx].hazards.find((h) => h.type === 'lava');
+  const f = s.fighters.p1;
+  f.x = lava.x + lava.w / 2; f.y = lava.y + 10; f.vx = 0; f.vy = 0;
+  f.hazardCooldown = 50;
+  s = stepGame(s, {}, DT);
+  assert.equal(s.fighters.p1.alive, false, 'p1 burned up');
+  assert.equal(s.fighters.p2.alive, true, 'nobody else was touched');
+});
+
 // --- Runner -----------------------------------------------------------------
 
 let failed = 0;

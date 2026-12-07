@@ -10,6 +10,20 @@
 //   spawnPoints: [ {x,y} ],     // FEET positions (y = where the hurtbox bottom goes)
 //   dropRange: { min, max },    // x-range where guns fall from the sky
 //   accent,                     // ground fill color
+//   tag,                        // optional: only modes with a matching levelTag
+//                               //   play this level (see levelPool); untagged
+//                               //   levels are the default rotation
+//   theme,                      // optional look (renderer only, see below)
+// }
+//
+// theme: {
+//   sky: [top, bottom],         // backdrop gradient (default dark night)
+//   haze,                       // color the backdrop silhouettes fade toward
+//   stars,                      // false hides the star layer
+//   edge,                       // trim + platform color (default slate)
+//   suns: [{ x, y, r, color }], // x/y as fractions of the view, barely parallax
+//   glows: [{ x, y, r, color }],// world-space radial light, drawn behind the stage
+//   snow,                       // true: drifting snowflakes
 // }
 //
 // Hazard shapes (all optional; a level with no `hazards` behaves as before):
@@ -19,6 +33,7 @@
 //                                      //   TOP (align with the surface top it sits on);
 //                                      //   walking/landing on it launches you upward.
 //                                      //   `h` is cosmetic thickness only.
+//   { type: 'lava',   x, y, w, h }     // molten pool: touching it is instant death.
 //
 // Geometry rules of thumb (jumpVelocity -12, gravity 0.6): a single jump rises
 // ~120px, jump + air jump ~240px. Keep vertical steps under those.
@@ -258,7 +273,162 @@ export const LEVELS = [
     dropRange: { min: 150, max: 2400 },
     accent: '#3c4a4a',
   },
+  // --- Saber Duel arenas (tag: 'saber') ------------------------------------------
+  // Sci-fi duelling grounds, played only in Saber Duel. Every one seats 8.
+  {
+    id: 'outpost',
+    name: 'Desert Outpost',
+    tag: 'saber',
+    // A frontier settlement at dusk under twin suns: domed huts on either
+    // side, a sunken market between them, awnings and lookouts above.
+    solids: [
+      { x: 80, y: 600, w: 460, h: 120 },   // west street
+      { x: 740, y: 600, w: 460, h: 120 },  // east street
+      { x: 540, y: 660, w: 200, h: 60 },   // sunken market
+      { x: 200, y: 520, w: 120, h: 80 },   // west hut
+      { x: 960, y: 520, w: 120, h: 80 },   // east hut
+    ],
+    platforms: [
+      { x: 500, y: 460, w: 280, h: 12 },   // market awning
+      { x: 120, y: 380, w: 180, h: 12 },   // lookouts
+      { x: 980, y: 380, w: 180, h: 12 },
+      { x: 560, y: 300, w: 160, h: 12 },   // vaporator top
+    ],
+    spawnPoints: [
+      { x: 130, y: 600 }, { x: 1150, y: 600 }, { x: 420, y: 600 }, { x: 860, y: 600 },
+      { x: 260, y: 520 }, { x: 1020, y: 520 }, { x: 640, y: 660 }, { x: 640, y: 460 },
+    ],
+    dropRange: { min: 150, max: 1130 },
+    accent: '#a8743f',
+    theme: {
+      sky: ['#f3a65b', '#6b3426'],
+      haze: '#f0a462',
+      stars: false,
+      edge: '#d9a56b',
+      suns: [
+        { x: 0.7, y: 0.2, r: 34, color: '#fff1c4' },
+        { x: 0.8, y: 0.3, r: 22, color: '#ffc98a' },
+      ],
+    },
+  },
+  {
+    id: 'refinery',
+    name: 'Lava Refinery',
+    tag: 'saber',
+    // Landing pads either side of a lava pool, linked by catwalks and a
+    // pillar standing in the melt. Touch the lava and you're done.
+    solids: [
+      { x: 60, y: 560, w: 300, h: 160 },   // west landing pad
+      { x: 920, y: 560, w: 300, h: 160 },  // east landing pad
+      { x: 580, y: 520, w: 120, h: 200 },  // pillar in the lava
+    ],
+    platforms: [
+      { x: 380, y: 450, w: 160, h: 12 },   // catwalks over the pool
+      { x: 740, y: 450, w: 160, h: 12 },
+      { x: 560, y: 330, w: 160, h: 12 },   // control gantry
+      { x: 140, y: 380, w: 160, h: 12 },
+      { x: 980, y: 380, w: 160, h: 12 },
+    ],
+    hazards: [
+      { type: 'lava', x: 360, y: 640, w: 560, h: 80 },
+    ],
+    spawnPoints: [
+      { x: 120, y: 560 }, { x: 1160, y: 560 }, { x: 300, y: 560 }, { x: 980, y: 560 },
+      { x: 640, y: 520 }, { x: 460, y: 450 }, { x: 820, y: 450 }, { x: 640, y: 330 },
+    ],
+    dropRange: { min: 150, max: 1130 },
+    accent: '#3d2723',
+    theme: {
+      sky: ['#3b0f0c', '#140605'],
+      haze: '#5a1a10',
+      stars: false,
+      edge: '#8a4a32',
+      glows: [{ x: 640, y: 700, r: 520, color: 'rgba(255, 110, 30, 0.35)' }],
+    },
+  },
+  {
+    id: 'reactor',
+    name: 'Reactor Shaft',
+    tag: 'saber',
+    height: 1080, // tall: the camera pans down the shaft
+    // A bottomless reactor shaft splits the station floor. Catwalks bridge
+    // it; fall in and you don't come back.
+    solids: [
+      { x: 100, y: 860, w: 420, h: 220 },  // west deck
+      { x: 760, y: 860, w: 420, h: 220 },  // east deck
+      { x: 100, y: 640, w: 260, h: 40 },   // upper ledges
+      { x: 920, y: 640, w: 260, h: 40 },
+    ],
+    platforms: [
+      { x: 520, y: 760, w: 240, h: 12 },   // lower bridge over the shaft
+      { x: 400, y: 520, w: 180, h: 12 },
+      { x: 700, y: 520, w: 180, h: 12 },
+      { x: 540, y: 380, w: 200, h: 12 },   // upper bridge
+      { x: 200, y: 420, w: 160, h: 12 },
+      { x: 920, y: 420, w: 160, h: 12 },
+    ],
+    spawnPoints: [
+      { x: 200, y: 860 }, { x: 1080, y: 860 }, { x: 420, y: 860 }, { x: 860, y: 860 },
+      { x: 230, y: 640 }, { x: 1050, y: 640 }, { x: 640, y: 760 }, { x: 640, y: 380 },
+    ],
+    dropRange: { min: 150, max: 1130 },
+    accent: '#26303f',
+    theme: {
+      sky: ['#0b1626', '#04070d'],
+      haze: '#0b1626',
+      edge: '#6f86a8',
+      glows: [
+        { x: 640, y: 1100, r: 520, color: 'rgba(90, 200, 255, 0.6)' },
+        { x: 640, y: 1100, r: 200, color: 'rgba(210, 245, 255, 0.75)' },
+      ],
+    },
+  },
+  {
+    id: 'icebase',
+    name: 'Ice Base',
+    tag: 'saber',
+    // A frozen rebel-style base: snow bunkers, a shield generator in the
+    // middle, and launch pads that throw you up to the high gantry.
+    solids: [
+      { x: 60, y: 600, w: 1160, h: 120 },  // snowfield
+      { x: 340, y: 520, w: 80, h: 80 },    // west bunker
+      { x: 860, y: 520, w: 80, h: 80 },    // east bunker
+      { x: 580, y: 480, w: 120, h: 120 },  // shield generator
+    ],
+    platforms: [
+      { x: 180, y: 420, w: 160, h: 12 },
+      { x: 940, y: 420, w: 160, h: 12 },
+      { x: 520, y: 340, w: 240, h: 12 },   // high gantry
+    ],
+    hazards: [
+      { type: 'bounce', x: 460, y: 600, w: 80, h: 14 },
+      { type: 'bounce', x: 740, y: 600, w: 80, h: 14 },
+    ],
+    spawnPoints: [
+      { x: 120, y: 600 }, { x: 1160, y: 600 }, { x: 260, y: 600 }, { x: 1020, y: 600 },
+      { x: 380, y: 520 }, { x: 900, y: 520 }, { x: 640, y: 480 }, { x: 640, y: 340 },
+    ],
+    dropRange: { min: 150, max: 1130 },
+    accent: '#9fb3c8',
+    theme: {
+      sky: ['#7f9bbd', '#d6e2ee'],
+      haze: '#c3d3e4',
+      stars: false,
+      edge: '#eef4fa',
+      snow: true,
+    },
+  },
 ];
+
+// Indices of the levels a mode plays: those tagged with the mode's levelTag,
+// or every untagged level when the mode has none.
+export function levelPool(levelTag) {
+  const pool = [];
+  LEVELS.forEach((level, i) => {
+    if ((level.tag ?? null) === (levelTag ?? null)) pool.push(i);
+  });
+  return pool.length ? pool : LEVELS.map((_, i) => i);
+}
 
 export function getLevel(index) {
   return LEVELS[index] ?? LEVELS[0];
