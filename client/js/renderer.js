@@ -4,7 +4,7 @@
 // only and fed in via addEvent().
 
 import {
-  STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
+  SABER_THROW_LIMIT, STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
   ROUND_WINS_TARGET, TICK_RATE, FINAL_KILL_SLOWMO_FRAMES,
 } from '/shared/constants.js';
 import { WEAPONS } from '/shared/weapons.js';
@@ -744,6 +744,21 @@ export class Renderer {
     ctx.font = 'bold 11px system-ui';
     ctx.textAlign = 'center';
     ctx.fillText(f.name, f.x, top - 24);
+    if (f.weaponId === 'saber' || f.saberOut) {
+      for (let i = 0; i < SABER_THROW_LIMIT; i++) {
+        ctx.fillStyle = i < f.throwsLeft ? '#91eeff' : '#344052';
+        ctx.fillRect(f.x - 19 + i * 8, top - 10, 6, 3);
+      }
+    }
+    if (f.staggerFrames > 0) {
+      ctx.save();
+      ctx.fillStyle = '#ffdb69';
+      ctx.font = 'bold 13px system-ui';
+      ctx.shadowColor = '#241600';
+      ctx.shadowBlur = 4;
+      ctx.fillText('✦ STAGGER ✦', f.x, top - 43 + 2 * Math.sin(f.staggerFrames));
+      ctx.restore();
+    }
     ctx.textAlign = 'left';
     ctx.globalAlpha = 1;
   }

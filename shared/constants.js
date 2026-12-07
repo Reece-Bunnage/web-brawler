@@ -110,14 +110,17 @@ export const BLOCK_MAX_FRAMES = 90;       // a block holds at most 1.5 s...
 export const BLOCK_BREAK_COOLDOWN = 45;   // ...then recharges for 0.75 s (release to re-block)
 export const BLOCK_RELEASE_COOLDOWN = 12; // short gap after letting go, so taps can't chain
 export const BLOCK_MOVE_FACTOR = 0.45;    // walking speed while blocking
-export const BLOCK_STAGGER_FRAMES = 24;   // a blocked swing staggers its attacker
-export const BLOCK_PUSHBACK = 9;          // shove applied to a blocked attacker
+export const BLOCK_STAGGER_FRAMES = 24;   // 0.4 s after a perfect block
+export const PARRY_WINDOW = 9; // first 150 ms of a guard
+export const SABER_THROW_LIMIT = 5;
 
 // Saber throw (Saber Duel): a boomerang. It flies out, turns, and homes back
-// to its thrower, killing enemies it touches on the way.
-export const SABER_THROW_SPEED = 17;      // outbound speed
+// to its thrower, damaging enemies it touches on the way.
+// Turn before moving on frame 11. Include the launch offset in the old 381px reach.
+export const SABER_THROW_OUT_FRAMES = 11;
+export const SABER_THROW_OFFSET = 24;
+export const SABER_THROW_SPEED = (190.5 - SABER_THROW_OFFSET) / (SABER_THROW_OUT_FRAMES - 1);
 export const SABER_RETURN_SPEED = 19;     // homing speed on the way back
-export const SABER_THROW_OUT_FRAMES = 22; // frames before it turns around
 export const SABER_THROW_MAX_FRAMES = 240;// failsafe: back in hand after 4 s
 export const SABER_THROW_RADIUS = 18;     // hit circle around the spinning blade
 export const SABER_CATCH_RADIUS = 30;     // how close it must come to be caught

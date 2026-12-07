@@ -53,7 +53,7 @@ export const MODES = {
   },
   saber: {
     id: 'saber', name: 'Saber Duel',
-    description: 'Everyone gets a lightsaber. One hit kills — unless the blades clash or you block (right mouse). Throw it like a boomerang. With 4, 6 or 8 players, some rounds become Light vs Dark team duels.',
+    description: 'Everyone gets a lightsaber. One swing kills — unless the blades clash or you block (right mouse). Perfect blocks stagger. Five throws per round, 34 damage each. With 4, 6 or 8 players, some rounds become Light vs Dark team duels.',
     weaponSpawns: false, pickups: false, throwEnabled: false,
     respawn: false, rounds: true, winCondition: 'roundWins',
     equip: 'saber', // everyone starts each round holding this weapon

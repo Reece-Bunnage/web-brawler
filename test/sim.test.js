@@ -1077,7 +1077,8 @@ test('saber block: a guard facing the attacker stops the swing and staggers them
   s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }), p2: guardLeft() }));
   assert.equal(s.fighters.p2.alive, true, 'blocked: still alive');
   assert.ok(s.fighters.p1.flinchFrames > 0, 'attacker staggered');
-  assert.ok(s.fighters.p1.vx < 0, 'attacker shoved back');
+  assert.equal(s.fighters.p1.vx, 0);
+  assert.equal(s.fighters.p1.staggerFrames, 24);
   assert.ok(s.events.some((e) => e.type === 'saberBlock'), 'block event for sparks + sound');
 });
 
@@ -1117,19 +1118,52 @@ test('saber block: slower walking and no swinging behind a guard', () => {
 
 function throwDuel() {
   let s = saberDuel();
-  s.fighters.p2.x = 720; // out of swing range, in the throw's path
+  s.fighters.p2.x = 640; // out of swing range, in the throw's path
   s.fighters.p2.vx = 0;
   return s;
 }
 
-test('saber throw: the boomerang kills, comes back, and is caught', () => {
+test('held guard stops swings without bounce or stagger after the ninth frame', () => {
+  let s = run(saberDuel(), 9, () => ({ p2: guardLeft() }));
+  s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }), p2: guardLeft() }));
+  assert.equal(s.fighters.p2.hp, MAX_HP);
+  assert.equal(s.fighters.p1.staggerFrames, 0);
+  assert.equal(s.fighters.p1.flinchFrames, 0);
+  assert.equal(s.fighters.p1.vx, 0);
+  assert.equal(s.fighters.p2.vx, 0);
+  assert.ok(s.events.some(e => e.type === 'saberBlock' && !e.parry));
+});
+
+test('five throws per fighter, half reach, restored on next round', () => {
+  let s = throwDuel();
+  s.fighters.p2.x = 800;
+  const toss = () => ({ p1: input({ throw: true, aimX: 1 }) });
+  for (let i = 0; i < 5; i++) {
+    s = run(s, 1, toss);
+    s = run(s, 9);
+    assert.ok(Math.abs(s.projectiles[0].x - 690.5) < 0.001);
+    s = run(s, 15);
+    assert.equal(s.fighters.p1.throwsLeft, 4 - i);
+  }
+  s = run(s, 1, toss);
+  assert.equal(s.projectiles.length, 0);
+  assert.equal(s.fighters.p1.weaponId, 'saber');
+  assert.equal(s.fighters.p2.throwsLeft, 5);
+  s.fighters.p2.x = 550;
+  s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }) }));
+  assert.equal(s.phase, 'roundEnd');
+  s = run(s, s.roundEndTimer + 1);
+  assert.equal(s.fighters.p1.throwsLeft, 5);
+});
+
+test('saber throw: a round trip damages once', () => {
   let s = throwDuel();
   s = run(s, 1, () => ({ p1: input({ throw: true, aimX: 1 }) }));
   assert.equal(s.fighters.p1.weaponId, null, 'hands empty while it flies');
   assert.equal(s.projectiles.filter((p) => p.kind === 'saber').length, 1);
   s = run(s, 30);
-  assert.equal(s.fighters.p2.alive, false, 'the flying saber kills');
-  assert.equal(s.roundWinnerId, 'p1');
+  assert.equal(s.fighters.p2.hp, 66);
+  assert.equal(s.fighters.p1.weaponId, 'saber');
 });
 
 test("saber throw: it returns to its owner's hand after a miss", () => {
