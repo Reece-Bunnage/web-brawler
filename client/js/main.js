@@ -61,6 +61,7 @@ let net = null;           // NetClient when online
 let uiMode = 'menu';      // menu | lobby | match | results
 let lastLobby = null;     // latest LOBBY_STATE, re-rendered when relevant
 let onlineLoop = null;    // rAF handle for the online render loop
+let releaseInputs = null; // online match: sends a "nothing held" input now
 let selfPos = { x: 640, y: 400 }; // own fighter position for mouse aim
 
 function toMainMenu() {
@@ -174,6 +175,17 @@ function startOnlineMatch() {
   let lastTime = performance.now();
   const predictor = new Predictor(net.yourId);
 
+  // Losing focus or being hidden pauses requestAnimationFrame, so the tick loop
+  // below can't tell the server a key was let go, and the server would keep
+  // applying the last input it got. Send a released input straight away.
+  releaseInputs = () => {
+    if (uiMode !== 'match') return;
+    inputManager.reset();
+    const selfScreen = renderer.worldToScreen(selfPos.x, selfPos.y);
+    const input = inputManager.getMouseAimInput(selfScreen.x, selfScreen.y);
+    net.sendInputTick(predictor.record(input), input);
+  };
+
   // Rolling fps for the F2 overlay.
   let fpsCount = 0;
   let fpsWindowStart = performance.now();
@@ -260,7 +272,13 @@ function startOnlineMatch() {
 function stopOnlineLoop() {
   if (onlineLoop) cancelAnimationFrame(onlineLoop);
   onlineLoop = null;
+  releaseInputs = null;
 }
+
+window.addEventListener('blur', () => releaseInputs?.());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseInputs?.();
+});
 
 function showOnlineResults(msg) {
   uiMode = 'results';

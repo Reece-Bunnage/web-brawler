@@ -11,6 +11,12 @@ const TICK_MS = 1000 / TICK_RATE;
 const TICKS_PER_SNAPSHOT = TICK_RATE / SNAPSHOT_RATE;
 // Cap catch-up after an event-loop stall so we skip time instead of spiraling.
 const MAX_ACCUMULATED_MS = 250;
+// The latest input is reused every tick until a newer one arrives. Clients
+// send one per tick, so a silence this long means the client stalled (tab
+// hidden, window covered, Wi-Fi burst, crash): stop applying held movement,
+// attack and block so a stalled player stands still instead of walking off
+// the map. Aim is kept.
+export const INPUT_STALE_MS = 150;
 
 export class GameServer {
   constructor(room, playerConfigs, modeId = 'classic') {
@@ -21,6 +27,7 @@ export class GameServer {
     this.state = createInitialState(playerConfigs, seed, null, modeId);
     this.inputs = {};   // playerId → latest input object (persists across ticks §11)
     this.lastSeq = {};  // playerId → highest seq seen (stale/out-of-order dropped)
+    this.lastInputAt = {}; // playerId → performance.now() of their latest input
     this.pendingEvents = []; // events accumulated between snapshots, drained on send
     this.accumulator = 0;
     this.lastTime = 0;
@@ -29,6 +36,7 @@ export class GameServer {
     for (const cfg of playerConfigs) {
       this.inputs[cfg.id] = { ...EMPTY_INPUT };
       this.lastSeq[cfg.id] = -1;
+      this.lastInputAt[cfg.id] = performance.now();
       this.room.sendTo(cfg.id, matchStart('main', playerConfigs, cfg.id, this.state.modeId));
     }
   }
@@ -49,6 +57,7 @@ export class GameServer {
     const now = performance.now();
     this.accumulator = Math.min(this.accumulator + (now - this.lastTime), MAX_ACCUMULATED_MS);
     this.lastTime = now;
+    this.expireStaleInputs(now);
 
     while (this.accumulator >= TICK_MS) {
       this.accumulator -= TICK_MS;
@@ -70,10 +79,22 @@ export class GameServer {
     }
   }
 
+  // Neutralize the held input of any player we haven't heard from in
+  // INPUT_STALE_MS (keeping their aim). Their next input restores control.
+  expireStaleInputs(now) {
+    for (const id of Object.keys(this.inputs)) {
+      if (now - this.lastInputAt[id] < INPUT_STALE_MS) continue;
+      const held = this.inputs[id];
+      if (held.neutral) continue;
+      this.inputs[id] = { ...EMPTY_INPUT, aimX: held.aimX, aimY: held.aimY, neutral: true };
+    }
+  }
+
   receiveInput(playerId, seq, input) {
     if (!(playerId in this.inputs)) return;
     if (typeof seq !== 'number' || seq <= this.lastSeq[playerId]) return; // stale
     this.lastSeq[playerId] = seq;
+    this.lastInputAt[playerId] = performance.now();
     // Sanitize: only known fields; aim components are finite numbers, the
     // rest booleans.
     const clean = {};
@@ -92,6 +113,7 @@ export class GameServer {
     if (!(playerId in this.inputs)) return;
     delete this.inputs[playerId];
     delete this.lastSeq[playerId];
+    delete this.lastInputAt[playerId];
     // Leaving forfeits: the fighter is removed from this and future rounds.
     const fighter = this.state.fighters[playerId];
     if (fighter) {

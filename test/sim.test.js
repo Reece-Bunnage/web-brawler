@@ -14,6 +14,7 @@ import {
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, SABER_THROW_MAX_FRAMES,
 } from '../shared/constants.js';
 import { LEVELS } from '../shared/levels.js';
+import { GameServer, INPUT_STALE_MS } from '../server/gameServer.js';
 import { MODES } from '../shared/modes.js';
 
 // Geometry-dependent tests run on the Classic layout (level 0).
@@ -1246,6 +1247,36 @@ test('saber throw: other modes still throw guns', () => {
   arm(c.fighters.p1, 'pistol');
   c = run(c, 1, () => ({ p1: input({ throw: true, aimX: 1 }) }));
   assert.ok(!c.projectiles.some((p) => p.kind === 'saber'), 'classic throws guns, not sabers');
+});
+
+// --- Server: stalled clients ----------------------------------------------------
+
+test('server: a player whose inputs stop arriving lets go of everything but aim', () => {
+  const room = { sendTo() {}, broadcast() {} };
+  const game = new GameServer(room, [{ id: 'p1', name: 'P1' }, { id: 'p2', name: 'P2' }], 'classic');
+  game.receiveInput('p1', 0, { ...EMPTY_INPUT, right: true, shoot: true, block: true, aimX: 0.6, aimY: -0.8 });
+  const sentAt = game.lastInputAt.p1;
+
+  game.expireStaleInputs(sentAt + INPUT_STALE_MS - 1);
+  assert.equal(game.inputs.p1.right, true, 'a short gap keeps the held input');
+
+  game.expireStaleInputs(sentAt + INPUT_STALE_MS + 1);
+  assert.equal(game.inputs.p1.right, false, 'stalled: stops walking');
+  assert.equal(game.inputs.p1.shoot, false);
+  assert.equal(game.inputs.p1.block, false);
+  assert.equal(game.inputs.p1.aimX, 0.6, 'aim kept');
+
+  game.receiveInput('p1', 1, { ...EMPTY_INPUT, left: true });
+  assert.equal(game.inputs.p1.left, true, 'the next input restores control');
+
+  // And the sim really stands a stalled fighter still.
+  game.state.phase = 'playing'; game.state.countdownTimer = 0;
+  game.receiveInput('p2', 0, { ...EMPTY_INPUT, right: true });
+  game.expireStaleInputs(game.lastInputAt.p2 + INPUT_STALE_MS + 1);
+  for (let i = 0; i < 30; i++) game.tick();
+  const x = game.state.fighters.p2.x;
+  for (let i = 0; i < 30; i++) game.tick();
+  assert.equal(game.state.fighters.p2.x, x, 'no more walking once the input expired');
 });
 
 // --- Runner -----------------------------------------------------------------
