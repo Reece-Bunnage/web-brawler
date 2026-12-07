@@ -15,8 +15,10 @@ Canyon**, **Sawmill**, **The Foundry**, and **The Gauntlet**.
 
 **Saber Duel** has its own sci-fi arenas: **Desert Outpost** (twin suns),
 **Lava Refinery** (touch the lava and you're out), **Reactor Shaft** (a
-bottomless shaft down the middle), and **Ice Base** (launch pads up to the
-gantry).
+bottomless shaft down the middle), **Ice Base** (launch pads up to the
+gantry), **Treetop Village** (no ground below the rope bridges), **Cloud
+Colony** (floating over a sunset cloud sea), **Hangar Bay** (duel on a parked
+shuttle), and **Crystal Mine** (grinders in the pit).
 
 Levels are defined in `shared/levels.js` — adding one is just another entry
 in that file. Give a level a `tag` to reserve it for modes with a matching

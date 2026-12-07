@@ -24,6 +24,9 @@
 //   suns: [{ x, y, r, color }], // x/y as fractions of the view, barely parallax
 //   glows: [{ x, y, r, color }],// world-space radial light, drawn behind the stage
 //   snow,                       // true: drifting snowflakes
+//   particles: { color, count, speed, size },
+//                               // slow floating motes (fireflies, sparkles)
+//   clouds,                     // color: a drifting cloud sea along the bottom
 // }
 //
 // Hazard shapes (all optional; a level with no `hazards` behaves as before):
@@ -416,6 +419,159 @@ export const LEVELS = [
       stars: false,
       edge: '#eef4fa',
       snow: true,
+    },
+  },
+  {
+    id: 'treetops',
+    name: 'Treetop Village',
+    tag: 'saber',
+    width: 1600,
+    // A forest-moon village at night: tree-house decks joined by rope
+    // bridges and branches. There's no ground below, so a fall is fatal.
+    solids: [
+      { x: 80, y: 520, w: 260, h: 40 },    // west deck
+      { x: 500, y: 440, w: 240, h: 40 },   // inner decks
+      { x: 860, y: 440, w: 240, h: 40 },
+      { x: 1260, y: 520, w: 260, h: 40 },  // east deck
+      { x: 170, y: 560, w: 80, h: 160 },   // trunks under the decks
+      { x: 580, y: 480, w: 80, h: 240 },
+      { x: 940, y: 480, w: 80, h: 240 },
+      { x: 1350, y: 560, w: 80, h: 160 },
+    ],
+    platforms: [
+      { x: 340, y: 480, w: 160, h: 12 },   // rope bridges
+      { x: 740, y: 440, w: 120, h: 12 },
+      { x: 1100, y: 480, w: 160, h: 12 },
+      { x: 200, y: 360, w: 160, h: 12 },   // branches
+      { x: 1240, y: 360, w: 160, h: 12 },
+      { x: 640, y: 300, w: 320, h: 12 },   // canopy lookout
+    ],
+    spawnPoints: [
+      { x: 140, y: 520 }, { x: 1460, y: 520 }, { x: 280, y: 520 }, { x: 1320, y: 520 },
+      { x: 560, y: 440 }, { x: 1040, y: 440 }, { x: 800, y: 440 }, { x: 800, y: 300 },
+    ],
+    dropRange: { min: 150, max: 1450 },
+    accent: '#4a3522',
+    theme: {
+      sky: ['#1d3b2a', '#08140d'],
+      haze: '#123020',
+      edge: '#9a7a4e',
+      glows: [
+        { x: 210, y: 500, r: 170, color: 'rgba(255, 190, 90, 0.28)' },
+        { x: 1390, y: 500, r: 170, color: 'rgba(255, 190, 90, 0.28)' },
+        { x: 800, y: 420, r: 220, color: 'rgba(255, 190, 90, 0.18)' },
+      ],
+      particles: { color: '#e9ff7a', count: 40, speed: 10, size: 2 },
+    },
+  },
+  {
+    id: 'clouds',
+    name: 'Cloud Colony',
+    tag: 'saber',
+    // A mining colony floating above a sunset cloud sea: a central plaza with
+    // a tower, landing pads either side, walkways and spires above.
+    solids: [
+      { x: 440, y: 520, w: 400, h: 50 },   // central plaza
+      { x: 100, y: 440, w: 220, h: 40 },   // west landing pad
+      { x: 960, y: 440, w: 220, h: 40 },   // east landing pad
+      { x: 600, y: 380, w: 80, h: 140 },   // plaza tower
+    ],
+    platforms: [
+      { x: 320, y: 480, w: 120, h: 12 },   // walkways out to the pads
+      { x: 840, y: 480, w: 120, h: 12 },
+      { x: 220, y: 300, w: 160, h: 12 },   // spires
+      { x: 900, y: 300, w: 160, h: 12 },
+      { x: 560, y: 240, w: 160, h: 12 },   // above the tower
+    ],
+    spawnPoints: [
+      { x: 160, y: 440 }, { x: 1120, y: 440 }, { x: 270, y: 440 }, { x: 1010, y: 440 },
+      { x: 490, y: 520 }, { x: 790, y: 520 }, { x: 640, y: 380 }, { x: 640, y: 240 },
+    ],
+    dropRange: { min: 150, max: 1130 },
+    accent: '#c9d1df',
+    theme: {
+      sky: ['#f6a79c', '#7a68c2'],
+      haze: '#e2aec6',
+      stars: false,
+      edge: '#f7f2ea',
+      suns: [{ x: 0.18, y: 0.6, r: 46, color: '#ffdcae' }],
+      clouds: '#f8d3dc',
+    },
+  },
+  {
+    id: 'hangar',
+    name: 'Hangar Bay',
+    tag: 'saber',
+    // A starship hangar with the bay doors open on a blue planet: a parked
+    // shuttle in the middle, cargo crates, and catwalks up to the gantry.
+    solids: [
+      { x: 60, y: 620, w: 1160, h: 100 },  // deck
+      { x: 480, y: 520, w: 320, h: 100 },  // shuttle hull
+      { x: 560, y: 460, w: 160, h: 60 },   // shuttle cockpit
+      { x: 160, y: 560, w: 80, h: 60 },    // cargo crates
+      { x: 1040, y: 560, w: 80, h: 60 },
+    ],
+    platforms: [
+      { x: 120, y: 440, w: 220, h: 12 },   // side catwalks
+      { x: 940, y: 440, w: 220, h: 12 },
+      { x: 400, y: 340, w: 160, h: 12 },
+      { x: 720, y: 340, w: 160, h: 12 },
+      { x: 540, y: 220, w: 200, h: 12 },   // control gantry
+    ],
+    spawnPoints: [
+      { x: 110, y: 620 }, { x: 1170, y: 620 }, { x: 340, y: 620 }, { x: 940, y: 620 },
+      { x: 200, y: 560 }, { x: 1080, y: 560 }, { x: 520, y: 520 }, { x: 760, y: 520 },
+    ],
+    dropRange: { min: 150, max: 1130 },
+    accent: '#2b3240',
+    theme: {
+      sky: ['#04050c', '#0b1022'],
+      haze: '#0b1022',
+      edge: '#9aa6b8',
+      suns: [{ x: 0.78, y: 0.26, r: 90, color: '#5f9bd6' }], // the planet outside
+      glows: [{ x: 640, y: 620, r: 300, color: 'rgba(120, 180, 255, 0.2)' }],
+    },
+  },
+  {
+    id: 'crystals',
+    name: 'Crystal Mine',
+    tag: 'saber',
+    // A cave lit by glowing crystals. Two grinders churn in the low floor
+    // between the ledges; the pillar between them is the safe way across.
+    solids: [
+      { x: 60, y: 580, w: 360, h: 140 },   // west ledge
+      { x: 860, y: 580, w: 360, h: 140 },  // east ledge
+      { x: 420, y: 660, w: 440, h: 60 },   // low floor
+      { x: 600, y: 540, w: 80, h: 120 },   // stalagmite pillar
+    ],
+    platforms: [
+      { x: 440, y: 470, w: 120, h: 12 },
+      { x: 720, y: 470, w: 120, h: 12 },
+      { x: 200, y: 420, w: 160, h: 12 },
+      { x: 920, y: 420, w: 160, h: 12 },
+      { x: 560, y: 330, w: 160, h: 12 },
+    ],
+    hazards: [
+      { type: 'saw', x: 495, y: 650, r: 28 },  // mining grinders
+      { type: 'saw', x: 785, y: 650, r: 28 },
+    ],
+    spawnPoints: [
+      { x: 120, y: 580 }, { x: 1160, y: 580 }, { x: 330, y: 580 }, { x: 950, y: 580 },
+      { x: 640, y: 540 }, { x: 500, y: 470 }, { x: 780, y: 470 }, { x: 640, y: 330 },
+    ],
+    dropRange: { min: 150, max: 1130 },
+    accent: '#2c2140',
+    theme: {
+      sky: ['#1a0f2e', '#06030d'],
+      haze: '#1a0f2e',
+      stars: false,
+      edge: '#b48cff',
+      glows: [
+        { x: 240, y: 600, r: 230, color: 'rgba(180, 120, 255, 0.28)' },
+        { x: 1040, y: 600, r: 230, color: 'rgba(180, 120, 255, 0.28)' },
+        { x: 640, y: 700, r: 280, color: 'rgba(110, 220, 255, 0.22)' },
+      ],
+      particles: { color: '#dcc6ff', count: 35, speed: 6, size: 1.6 },
     },
   },
 ];

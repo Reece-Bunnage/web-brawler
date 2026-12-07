@@ -320,7 +320,51 @@ export class Renderer {
       ctx.restore();
     }
     ctx.globalAlpha = 1;
+    if (theme.clouds) this.drawCloudSea(theme.clouds);
     if (theme.snow) this.drawSnow();
+    if (theme.particles) this.drawMotes(theme.particles);
+  }
+
+  // A soft bank of clouds along the bottom of the view, drifting sideways.
+  drawCloudSea(color) {
+    const { ctx } = this;
+    const t = performance.now() / 1000;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    ctx.fillStyle = color;
+    for (let row = 0; row < 3; row++) {
+      ctx.globalAlpha = 0.35 + row * 0.2;
+      const y = h - 70 + row * 34;
+      const drift = (t * (8 + row * 6)) % 160;
+      for (let x = -160; x < w + 160; x += 160) {
+        ctx.beginPath();
+        ctx.ellipse(x + drift + row * 50, y, 120, 46 - row * 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Slow floating motes (fireflies, crystal sparkles) that drift and pulse.
+  drawMotes({ color = '#ffffff', count = 30, speed = 8, size = 2 }) {
+    const { ctx } = this;
+    const t = performance.now() / 1000;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    for (let i = 0; i < count; i++) {
+      const seed = (i * 2654435761) >>> 0;
+      const x = (seed % w) + Math.sin(t * 0.5 + i * 1.7) * 30;
+      const y = (((seed >>> 4) % h) - t * speed * (0.5 + (i % 3) * 0.25) + h * 4) % h;
+      ctx.globalAlpha = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2 + i));
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
   }
 
   // A sun with a soft halo, pinned to the view (it's too far away to parallax).
