@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createInitialState, stepGame, predictFighterStep, EMPTY_INPUT } from '../shared/simulation.js';
 import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
 import {
-  DT, MAX_HP, MOVE_SPEED, AIR_JUMPS, FIGHTER_HURTBOX,
+  DT, MAX_HP, MOVE_SPEED, AIR_JUMPS, GRAVITY, FIGHTER_HURTBOX,
   COUNTDOWN_FRAMES, ROUND_END_LINGER, ROUND_WINS_TARGET,
   WEAPON_SPAWN_INTERVAL, PUNCH_DAMAGE,
   DASH_FRAMES, DASH_COOLDOWN, AIR_DASHES, WALL_SLIDE_SPEED,
@@ -1071,6 +1071,24 @@ test('saber rounds linger longer after the final kill, for the slow-motion repla
 
 const guardLeft = () => input({ block: true, aimX: -1 });  // p2 facing p1
 const guardRight = () => input({ block: true, aimX: 1 });  // p2 turned away
+
+test('Saber Duel air jump flips once at the launch point without changing jump speed', () => {
+  let s = saberDuel();
+  const jump = () => ({ p1: input({ jump: true, left: true }) });
+  s = run(s, 1, jump);
+  assert.equal(s.fighters.p1.flip, null);
+  s = run(s, 2);
+  const before = s.fighters.p1;
+  s = run(s, 1, jump);
+  const f = s.fighters.p1;
+  assert.deepEqual(f.flip, { age: 0, dir: -1, x: before.x, y: before.y + FIGHTER_HURTBOX.h / 2 });
+  assert.equal(f.vy, JUMP_VELOCITY + GRAVITY);
+  s = run(s, 12, () => ({ p1: input({ right: true, jump: true }) }));
+  assert.equal(s.fighters.p1.flip.dir, -1);
+  assert.equal(s.fighters.p1.flip.age, 12);
+  assert.equal(f.flip.age, 0);
+  assert.equal(run(s, 12).fighters.p1.flip, null);
+});
 
 test('saber block: a guard facing the attacker stops the swing and staggers them', () => {
   let s = saberDuel();

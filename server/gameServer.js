@@ -143,6 +143,7 @@ export class GameServer {
       saberOut: f.saberOut,
       // Movement state the client needs to re-seed its own-fighter prediction.
       jumpsRemaining: f.jumpsRemaining,
+      flip: f.flip,
       airDashesRemaining: f.airDashesRemaining,
       dashFrames: f.dashFrames,
       dashDir: f.dashDir,

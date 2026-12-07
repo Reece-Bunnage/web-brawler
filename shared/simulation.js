@@ -6,7 +6,7 @@
 
 import {
   GRAVITY, TERMINAL_VY, GROUND_ACCEL, GROUND_FRICTION, AIR_ACCEL, AIR_DRAG,
-  MOVE_SPEED, JUMP_VELOCITY, AIR_JUMPS,
+  MOVE_SPEED, JUMP_VELOCITY, AIR_JUMPS, FLIP_FRAMES,
   DASH_SPEED, DASH_FRAMES, DASH_COOLDOWN, AIR_DASHES,
   WALL_SLIDE_SPEED, WALL_JUMP_VY, WALL_JUMP_KICK,
   FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP, FIGHTER_COLORS, HIT_FLINCH_FRAMES,
@@ -99,6 +99,7 @@ function createFighter(cfg, index) {
     bombImmunity: 0,         // hot potato: frames this fighter can't receive the bomb
     onGround: false,
     jumpsRemaining: AIR_JUMPS,
+    flip: null,
     weaponId: null,          // null = fists
     fireCooldown: 0,
     chargeFrames: 0,         // > 0 while charging a charge-weapon (sniper)
@@ -183,6 +184,7 @@ function resetFighterCombatState(f) {
   f.alive = true;
   f.onGround = false;
   f.jumpsRemaining = AIR_JUMPS;
+  f.flip = null;
   f.weaponId = null;
   f.fireCooldown = 0;
   f.chargeFrames = 0;
@@ -324,6 +326,7 @@ function stepFighter(state, fighter, input, mode) {
   if (fighter.invulnFrames > 0) fighter.invulnFrames -= 1;
   if (fighter.swingFrames > 0) fighter.swingFrames -= 1;
 
+  if (fighter.flip && ++fighter.flip.age >= FLIP_FRAMES) fighter.flip = null;
   if (fighter.staggerFrames > 0) {
     fighter.staggerFrames--;
     stepFighterPhysics(state, fighter, EMPTY_INPUT);
@@ -442,6 +445,7 @@ function applyMovementInput(state, fighter, input, level) {
       state.events.push({ type: 'jump', id: fighter.id, x: fighter.x, y: fighter.y, air: false });
     } else if (fighter.wallDir !== 0) {
       // Wall jump: free (doesn't spend an air jump), kicks away from the wall.
+      fighter.flip = null;
       fighter.vy = WALL_JUMP_VY;
       fighter.vx = -fighter.wallDir * WALL_JUMP_KICK;
       fighter.facing = -fighter.wallDir;
@@ -450,6 +454,11 @@ function applyMovementInput(state, fighter, input, level) {
     } else if (fighter.jumpsRemaining > 0) {
       fighter.vy = JUMP_VELOCITY;
       fighter.jumpsRemaining -= 1;
+      if (state.modeId === 'saber') {
+        // Anchor the burst at takeoff and lock spin direction even if aim changes.
+        fighter.flip = { age: 0, dir: dir || Math.sign(fighter.vx) || fighter.facing,
+          x: fighter.x, y: fighter.y + FIGHTER_HURTBOX.h / 2 };
+      }
       fighter.dashFrames = 0;
       state.events.push({ type: 'jump', id: fighter.id, x: fighter.x, y: fighter.y, air: true });
     }
@@ -1349,6 +1358,7 @@ function resolveStageCollision(fighter, level) {
         fighter.jumpsRemaining = AIR_JUMPS;
         fighter.airDashesRemaining = AIR_DASHES;
         fighter.dashFrames = 0;
+        fighter.flip = null;
         fighter.bounced = true; // caller emits the event
         break;
       }
@@ -1357,6 +1367,7 @@ function resolveStageCollision(fighter, level) {
 }
 
 function landOn(fighter, surfaceY) {
+  fighter.flip = null;
   fighter.y = surfaceY - FIGHTER_HURTBOX.h / 2;
   fighter.vy = 0;
   fighter.onGround = true;

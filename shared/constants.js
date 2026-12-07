@@ -31,6 +31,7 @@ export const AIR_ACCEL = 0.7;
 export const AIR_DRAG = 0.95;
 export const MOVE_SPEED = 5;              // max ground speed
 export const JUMP_VELOCITY = -12;
+export const FLIP_FRAMES = 24; // Saber Duel double-jump animation
 export const AIR_JUMPS = 1;               // extra mid-air jumps
 
 // Dash: a committed horizontal burst; gravity is suspended while it lasts.

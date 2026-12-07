@@ -4,7 +4,7 @@
 // only and fed in via addEvent().
 
 import {
-  SABER_THROW_LIMIT, STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
+  FLIP_FRAMES, SABER_THROW_LIMIT, STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
   ROUND_WINS_TARGET, TICK_RATE, FINAL_KILL_SLOWMO_FRAMES,
 } from '/shared/constants.js';
 import { WEAPONS } from '/shared/weapons.js';
@@ -657,6 +657,31 @@ export class Renderer {
 
   // --- Stick figures -------------------------------------------------------
 
+  drawForceBurst({ x, y, age }) {
+    const t = age / 18;
+    if (t >= 1) return;
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 2; i++) {
+      const p = Math.max(0, t - i * 0.16);
+      const r = 7 + 49 * (1 - (1 - p) ** 3);
+      ctx.globalAlpha = (1 - t) ** 2;
+      ctx.strokeStyle = i ? '#efffff' : '#67dfff';
+      ctx.lineWidth = (i ? 2 : 4) * (1 - t);
+      ctx.beginPath();
+      ctx.ellipse(0, p * 22, r, r * 0.22, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 2;
+    for (let i = -4; i <= 4; i++) {
+      const dx = i * 10, dy = 54 - Math.abs(i) * 6;
+      line(ctx, dx * t, dy * t, dx * (t + 0.23), dy * (t + 0.23));
+    }
+    ctx.restore();
+  }
+
   drawFighter(f, tick, level) {
     const { ctx } = this;
 
@@ -679,6 +704,11 @@ export class Renderer {
     st.squash = st.squash > 0.02 ? st.squash * 0.8 : 0;
     this._figState.set(f.id, st);
 
+    const flip = !onGround && f.flip;
+    if (flip) this.drawForceBurst(flip);
+    const p = flip ? flip.age / FLIP_FRAMES : 0;
+    const tuck = Math.sin(Math.PI * p) ** 2;
+    const rotation = flip ? flip.dir * Math.PI * 2 * p * p * (3 - 2 * p) : 0;
     let sxScale = 1, syScale = 1;
     if (st.squash > 0) {
       syScale = 1 - 0.28 * st.squash;
@@ -691,7 +721,10 @@ export class Renderer {
 
     ctx.save();
     ctx.translate(f.x, f.y);
-    if (sxScale !== 1 || syScale !== 1) {
+    if (flip) {
+      ctx.rotate(rotation);
+      ctx.scale(1, 1 - 0.24 * tuck);
+    } else if (sxScale !== 1 || syScale !== 1) {
       ctx.translate(0, FOOT_Y);
       ctx.scale(sxScale, syScale);
       ctx.translate(0, -FOOT_Y);
@@ -704,8 +737,17 @@ export class Renderer {
     // Legs swing with horizontal speed; planted when still.
     const speed = Math.min(1, Math.abs(f.vx ?? 0) / 5);
     const phase = Math.sin(tick * 0.35) * speed;
-    line(ctx, 0, HIP_Y, -6 - 8 * phase, FOOT_Y);
-    line(ctx, 0, HIP_Y, 6 + 8 * phase, FOOT_Y);
+    for (const side of [-1, 1]) {
+      const footX = side * (6 + 8 * phase);
+      if (!flip) {
+        line(ctx, 0, HIP_Y, footX, FOOT_Y);
+        continue;
+      }
+      const kneeX = footX * 0.5 * (1 - tuck) + flip.dir * (13 + side * 4) * tuck;
+      const kneeY = (HIP_Y + FOOT_Y) / 2 - (16 + side * 3) * tuck;
+      line(ctx, 0, HIP_Y, kneeX, kneeY);
+      line(ctx, kneeX, kneeY, footX * (1 - tuck) - flip.dir * 3 * tuck, FOOT_Y - (12 + side * 3) * tuck);
+    }
 
     // Torso.
     line(ctx, 0, NECK_Y, 0, HIP_Y);
@@ -724,7 +766,18 @@ export class Renderer {
     // Arms + weapon along the aim direction.
     const angle = Math.atan2(f.aimY ?? 0, f.aimX ?? f.facing);
     if (f.weaponId) {
-      this.drawArmsWithGun(f, angle);
+      // Keep active attacks and guards aligned with their world-space aim.
+      if (flip && (f.swingFrames || f.blocking)) {
+        ctx.save();
+        ctx.translate(0, NECK_Y);
+        ctx.scale(1, 1 / (1 - 0.24 * tuck));
+        ctx.rotate(-rotation);
+        ctx.translate(0, -NECK_Y);
+        this.drawArmsWithGun(f, angle);
+        ctx.restore();
+      } else {
+        this.drawArmsWithGun(f, angle);
+      }
     } else {
       // Unarmed: one arm forward, one relaxed.
       line(ctx, 0, NECK_Y, Math.cos(angle) * 16, NECK_Y + Math.sin(angle) * 16);
