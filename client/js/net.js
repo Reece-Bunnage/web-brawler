@@ -9,6 +9,13 @@ import {
   INTERP_EASE_UP, INTERP_EASE_DOWN,
 } from '/shared/constants.js';
 
+// The version of the server this page's code was loaded from. Fetched when
+// the module first runs (page load), never again, so after a server restart
+// it no longer matches the version in WELCOME.
+const loadedVersion = fetch('/version', { cache: 'no-store' })
+  .then((r) => (r.ok ? r.text() : null))
+  .catch(() => null);
+
 // Seed for the adaptive interpolation delay before any gaps are measured
 // (also the behavior of old builds: render a fixed 100 ms in the past).
 export const INTERP_DELAY_MS = 100;
@@ -50,6 +57,11 @@ export class NetClient {
     switch (msg.type) {
       case MSG.WELCOME:
         this.yourId = msg.yourId;
+        // The server restarted since this page loaded, so its levels, rules
+        // and assets may have changed: reload to pick up the new code.
+        loadedVersion?.then((v) => {
+          if (v && msg.version && v !== msg.version) location.reload();
+        });
         break;
       case MSG.LOBBY_STATE:
         this.onLobby?.(msg);

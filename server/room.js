@@ -7,7 +7,8 @@ import { GameServer } from './gameServer.js';
 import { MAX_PLAYERS } from '../shared/constants.js';
 
 export class Room {
-  constructor() {
+  constructor({ version = null } = {}) {
+    this.version = version;     // sent in WELCOME so stale pages can reload
     this.players = new Map();   // playerId → { id, name, characterId, ready, socket }
     this.bySocket = new Map();  // socket → playerId
     this.hostId = null;
@@ -75,7 +76,7 @@ export class Room {
     this.bySocket.set(socket, id);
     if (!this.hostId) this.hostId = id; // first joiner hosts
 
-    socket.send(encode(welcome(id)));
+    socket.send(encode(welcome(id, this.version)));
     this.broadcastLobby();
     console.log(`[room] ${name} joined as ${id} (${this.players.size} players)`);
   }

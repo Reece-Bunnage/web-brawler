@@ -25,7 +25,9 @@ export const startMatch = () => ({ type: MSG.START_MATCH });
 export const inputMsg = (seq, input) => ({ type: MSG.INPUT, seq, input });
 
 // Server → Client
-export const welcome = (yourId) => ({ type: MSG.WELCOME, yourId });
+// version identifies the server's running code, so a page loaded from an
+// older run can tell it's stale (see net.js).
+export const welcome = (yourId, version) => ({ type: MSG.WELCOME, yourId, version });
 export const lobbyState = (players, hostId, modeId) => ({ type: MSG.LOBBY_STATE, players, hostId, modeId });
 export const matchStart = (stageId, fighters, yourId, modeId) => ({ type: MSG.MATCH_START, stageId, fighters, yourId, modeId });
 export const snapshot = (tick, phase, fighters, events, extra = {}) =>

@@ -21,6 +21,12 @@ const MIME = {
 
 // /shared is served alongside /client so the browser can import the same
 // simulation modules the server runs (see instructions §5).
+// Changes on every server start. Pages fetch it when they load and compare it
+// with the one in WELCOME: a page still holding code from before a restart
+// (it went back to the menu instead of reloading) reloads itself rather than
+// play new levels with old ones (wrong map drawn over invisible geometry).
+const VERSION = String(Date.now());
+
 function resolvePath(urlPath) {
   // posix: URL paths always use "/". Plain normalize() would turn them into
   // "\" on Windows, so "/" and "/shared/" would never match.
@@ -32,6 +38,11 @@ function resolvePath(urlPath) {
 
 const httpServer = http.createServer(async (req, res) => {
   const urlPath = decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);
+  if (urlPath === '/version') {
+    res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    res.end(VERSION);
+    return;
+  }
   const filePath = resolvePath(urlPath);
   try {
     const body = await readFile(filePath);
@@ -52,7 +63,7 @@ const httpServer = http.createServer(async (req, res) => {
 // Compression is off (it defaults off, pinned here on purpose): it adds
 // latency jitter, and the 60Hz snapshot stream is tiny anyway.
 const wss = new WebSocketServer({ server: httpServer, perMessageDeflate: false });
-const room = new Room();
+const room = new Room({ version: VERSION });
 
 wss.on('connection', (socket, req) => {
   // Nagle + delayed ACK batches small frequent messages into bursts — on a
