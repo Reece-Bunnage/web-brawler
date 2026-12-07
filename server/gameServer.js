@@ -138,6 +138,8 @@ export class GameServer {
       blockFrames: f.blockFrames,
       blockCooldown: f.blockCooldown,
       blockNeedsRelease: f.blockNeedsRelease,
+      throwsLeft: f.throwsLeft,
+      staggerFrames: f.staggerFrames,
       saberOut: f.saberOut,
       // Movement state the client needs to re-seed its own-fighter prediction.
       jumpsRemaining: f.jumpsRemaining,

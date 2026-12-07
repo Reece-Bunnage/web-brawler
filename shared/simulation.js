@@ -17,8 +17,8 @@ import {
   ROUND_WINS_TARGET, COUNTDOWN_FRAMES, ROUND_END_LINGER, ENDED_LINGER_FRAMES,
   RESPAWN_DELAY_FRAMES, SPAWN_INVULN_FRAMES, FINAL_KILL_SLOWMO_FRAMES,
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, BLOCK_RELEASE_COOLDOWN, BLOCK_MOVE_FACTOR,
-  BLOCK_STAGGER_FRAMES, BLOCK_PUSHBACK,
-  SABER_THROW_SPEED, SABER_RETURN_SPEED, SABER_THROW_OUT_FRAMES, SABER_THROW_MAX_FRAMES,
+  BLOCK_STAGGER_FRAMES, PARRY_WINDOW, SABER_THROW_LIMIT,
+  SABER_THROW_OFFSET, SABER_THROW_SPEED, SABER_RETURN_SPEED, SABER_THROW_OUT_FRAMES, SABER_THROW_MAX_FRAMES,
   SABER_THROW_RADIUS, SABER_CATCH_RADIUS,
 } from './constants.js';
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
@@ -106,6 +106,8 @@ function createFighter(cfg, index) {
     blockFrames: 0,          // how long the current block has been held
     blockCooldown: 0,        // frames until blocking is allowed again
     blockNeedsRelease: false,// a broken block won't restart until released
+    throwsLeft: SABER_THROW_LIMIT,
+    staggerFrames: 0,
     saberOut: false,         // saber is mid-throw (hands empty until caught)
     flinchFrames: 0,
     dropThroughTimer: 0,
@@ -188,6 +190,8 @@ function resetFighterCombatState(f) {
   f.blockFrames = 0;
   f.blockCooldown = 0;
   f.blockNeedsRelease = false;
+  f.throwsLeft = SABER_THROW_LIMIT;
+  f.staggerFrames = 0;
   f.saberOut = false;
   f.flinchFrames = 0;
   f.dropThroughTimer = 0;
@@ -319,6 +323,11 @@ function stepFighter(state, fighter, input, mode) {
   if (fighter.invulnFrames > 0) fighter.invulnFrames -= 1;
   if (fighter.swingFrames > 0) fighter.swingFrames -= 1;
 
+  if (fighter.staggerFrames > 0) {
+    fighter.staggerFrames--;
+    stepFighterPhysics(state, fighter, EMPTY_INPUT);
+    return;
+  }
   updateAim(fighter, input);
   const weapon = fighter.weaponId ? WEAPONS[fighter.weaponId] : null;
   updateBlock(fighter, input, weapon);
@@ -328,7 +337,7 @@ function stepFighter(state, fighter, input, mode) {
     // Throw takes priority over firing: hurl the held gun on a fresh press.
     // (Gun game disables it — your ladder weapon is your identity.) A saber
     // in a saberThrow mode goes out as a boomerang instead.
-    if (weapon?.melee && mode.saberThrow && !fighter.blocking && pressed(input, fighter.prevInput, 'throw')) {
+    if (weapon?.melee && mode.saberThrow && fighter.throwsLeft > 0 && !fighter.blocking && pressed(input, fighter.prevInput, 'throw')) {
       throwSaber(state, fighter);
     } else if (fighter.blocking) {
       // Guard up: no attacking while blocking.
@@ -558,19 +567,17 @@ function stepSaberHits(state) {
   }
 }
 
-// A swing into a raised guard: no damage; the attacker is shoved back and
-// staggered (an opening for the blocker), the blocker barely moves.
-function blockSwing(state, attacker, blocker) {
-  const dir = Math.sign(attacker.x - blocker.x) || -blocker.facing;
-  attacker.vx = dir * BLOCK_PUSHBACK;
-  attacker.vy = Math.min(attacker.vy, -2);
+// All guards stop the attack. Only a freshly raised guard interrupts movement.
+function blockSwing(state, attacker, blocker, x = (attacker.x + blocker.x) / 2, y = blocker.y + GUN_MOUNT_Y) {
+  const parry = blocker.blockFrames <= PARRY_WINDOW;
   attacker.swingFrames = 0;
-  attacker.flinchFrames = BLOCK_STAGGER_FRAMES;
-  blocker.vx = -dir * 2;
-  state.events.push({
-    type: 'saberBlock', id: blocker.id, attackerId: attacker.id,
-    x: (attacker.x + blocker.x) / 2, y: blocker.y + GUN_MOUNT_Y,
-  });
+  if (parry) {
+    attacker.staggerFrames = BLOCK_STAGGER_FRAMES;
+    attacker.flinchFrames = BLOCK_STAGGER_FRAMES;
+    attacker.dashFrames = 0;
+    attacker.vx = 0;
+  }
+  state.events.push({ type: 'saberBlock', id: blocker.id, attackerId: attacker.id, x, y, parry });
 }
 
 function clashSabers(state, a, b, weapon) {
@@ -693,6 +700,7 @@ function throwWeapon(state, fighter) {
 // Send the held saber out as a boomerang. Hands are empty until it comes back.
 function throwSaber(state, fighter) {
   fighter.weaponId = null;
+  fighter.throwsLeft--;
   fighter.saberOut = true;
   fighter.fireCooldown = 0;
   fighter.swingFrames = 0;
@@ -701,8 +709,8 @@ function throwSaber(state, fighter) {
     ownerId: fighter.id,
     weaponId: 'saber',
     kind: 'saber',
-    x: fighter.x + fighter.aimX * 24,
-    y: fighter.y + GUN_MOUNT_Y + fighter.aimY * 24,
+    x: fighter.x + fighter.aimX * SABER_THROW_OFFSET,
+    y: fighter.y + GUN_MOUNT_Y + fighter.aimY * SABER_THROW_OFFSET,
     vx: fighter.aimX * SABER_THROW_SPEED,
     vy: fighter.aimY * SABER_THROW_SPEED,
     age: 0,
@@ -714,7 +722,7 @@ function throwSaber(state, fighter) {
 }
 
 // A thrown saber: flies straight out, turns around (early if it hits the
-// stage), then homes back to its owner through walls. Kills enemies it touches
+// stage), then homes back to its owner through walls. Damages enemies it touches
 // once each; a blocking enemy facing it, or one mid-swing, knocks it back.
 // Returns true to keep it flying.
 function stepThrownSaber(state, p) {
@@ -751,11 +759,12 @@ function stepThrownSaber(state, p) {
       if (blocksFrom(victim, p.x) || victim.swingFrames > 0) {
         // Knocked back: it heads home now.
         p.returning = true;
-        state.events.push({ type: 'saberBlock', id: victim.id, attackerId: p.ownerId, x: p.x, y: p.y });
+        if (victim.blocking) blockSwing(state, owner, victim, p.x, p.y);
+        else state.events.push({ type: 'saberBlock', id: victim.id, attackerId: p.ownerId, x: p.x, y: p.y });
         continue;
       }
       const norm = Math.hypot(p.vx, p.vy) || 1;
-      damageFighter(state, victim, WEAPONS.saber.damage, p.ownerId, {
+      damageFighter(state, victim, Math.ceil(MAX_HP / 3), p.ownerId, {
         vx: (p.vx / norm) * WEAPONS.saber.knockback,
         vy: (p.vy / norm) * WEAPONS.saber.knockback - 2,
       });
@@ -905,7 +914,7 @@ function damageFighter(state, victim, damage, attackerId, impulse) {
   if (attackerId && sameTeam(state, state.fighters[attackerId], victim)) return; // no friendly fire
   const attacker = attackerId ? state.fighters[attackerId] : null;
   if (attacker && attacker.id !== victim.id && blocksFrom(victim, attacker.x)) {
-    state.events.push({ type: 'saberBlock', id: victim.id, attackerId, x: victim.x + victim.facing * 20, y: victim.y + GUN_MOUNT_Y });
+    blockSwing(state, attacker, victim, victim.x + victim.facing * 20);
     return;
   }
   victim.hp -= damage;
