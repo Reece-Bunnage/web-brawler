@@ -111,7 +111,7 @@ export const BLOCK_BREAK_COOLDOWN = 45;   // ...then recharges for 0.75 s (relea
 export const BLOCK_RELEASE_COOLDOWN = 12; // short gap after letting go, so taps can't chain
 export const BLOCK_MOVE_FACTOR = 0.45;    // walking speed while blocking
 export const BLOCK_STAGGER_FRAMES = 24;   // 0.4 s after a perfect block
-export const PARRY_WINDOW = 9; // first 150 ms of a guard
+export const PARRY_WINDOW = 12; // first 200 ms of a guard
 export const SABER_THROW_LIMIT = 5;
 
 // Saber throw (Saber Duel): a boomerang. It flies out, turns, and homes back

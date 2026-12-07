@@ -240,7 +240,7 @@ function startOnlineMatch() {
         predictor.apply(state); // own fighter pose from prediction
         const self = state.fighters[net.yourId];
         if (self) selfPos = { x: self.x, y: self.y };
-        renderer.netStats = {
+        if (renderer.netDebug) renderer.netStats = {
           fps,
           ...net.getNetStats(),
           pending: predictor.pending.length,

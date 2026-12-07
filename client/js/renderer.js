@@ -265,7 +265,7 @@ export class Renderer {
       case 'saberBlock':
         this.effects.push({ type: 'clash', x: ev.x, y: ev.y, age: 0, life: 10 });
         this.addShake(6);
-        this.triggerHitStop(2);
+        if (ev.parry) this.triggerHitStop(2);
         break;
     }
   }

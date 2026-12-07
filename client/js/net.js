@@ -18,7 +18,7 @@ const loadedVersion = fetch('/version', { cache: 'no-store' })
 
 // Seed for the adaptive interpolation delay before any gaps are measured
 // (also the behavior of old builds: render a fixed 100 ms in the past).
-export const INTERP_DELAY_MS = 100;
+export const INTERP_DELAY_MS = Math.max(INTERP_MIN_MS, 2000 / SNAPSHOT_RATE);
 const SNAPSHOT_BUFFER_MAX = 60;
 const GAP_WINDOW = 32;        // inter-arrival gaps kept for the p90 estimate
 const GAP_CLAMP_MS = 250;     // one-off stalls don't poison the window

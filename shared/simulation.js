@@ -47,6 +47,7 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
     tick: 0,
     phase: 'countdown',
     modeId: mode.id,
+    startingPlayers: fighterConfigs.length,
     countdownTimer: COUNTDOWN_FRAMES,
     roundEndTimer: 0,
     endTimer: 0,
@@ -955,6 +956,8 @@ function killFighter(state, victim, attackerId = null) {
   const attacker = attackerId && attackerId !== victim.id ? state.fighters[attackerId] : null;
   if (attacker) {
     attacker.kills += 1;
+    // Eliminations and disconnects don't turn a multiplayer match into a duel.
+    if (mode.saberThrow && state.startingPlayers >= 3) attacker.throwsLeft = SABER_THROW_LIMIT;
     if (mode.ladder) advanceLadder(state, attacker, mode);
   }
 

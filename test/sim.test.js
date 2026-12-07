@@ -1024,9 +1024,11 @@ test('team duels: blades pass through allies but still kill enemies', () => {
   s = run(s, 40); // let the swing cool down
   const a = s.fighters[attacker.id];
   const e = s.fighters[enemy.id];
+  a.throwsLeft = 0;
   e.x = a.x + 45; e.y = a.y; e.vx = 0; e.invulnFrames = 0;
   s = run(s, 1, () => ({ [attacker.id]: input({ shoot: true, aimX: 1 }) }));
   assert.equal(s.fighters[enemy.id].alive, false, 'enemy cut down');
+  assert.equal(s.fighters[attacker.id].throwsLeft, 5, 'team kill credit refills meter');
 });
 
 test('team duels: the last side standing scores for every member, fallen allies too', () => {
@@ -1072,7 +1074,7 @@ const guardRight = () => input({ block: true, aimX: 1 });  // p2 turned away
 
 test('saber block: a guard facing the attacker stops the swing and staggers them', () => {
   let s = saberDuel();
-  s = run(s, 3, () => ({ p2: guardLeft() }));
+  s = run(s, 11, () => ({ p2: guardLeft() }));
   assert.equal(s.fighters.p2.blocking, true, 'guard is up');
   s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }), p2: guardLeft() }));
   assert.equal(s.fighters.p2.alive, true, 'blocked: still alive');
@@ -1123,8 +1125,8 @@ function throwDuel() {
   return s;
 }
 
-test('held guard stops swings without bounce or stagger after the ninth frame', () => {
-  let s = run(saberDuel(), 9, () => ({ p2: guardLeft() }));
+test('held guard stops swings without bounce or stagger after the twelfth frame', () => {
+  let s = run(saberDuel(), 12, () => ({ p2: guardLeft() }));
   s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }), p2: guardLeft() }));
   assert.equal(s.fighters.p2.hp, MAX_HP);
   assert.equal(s.fighters.p1.staggerFrames, 0);
@@ -1156,6 +1158,26 @@ test('five throws per fighter, two-thirds reach, restored on next round', () => 
   assert.equal(s.fighters.p1.throwsLeft, 5);
 });
 
+test('3-player saber kill refills only the thrower, even on their last throw', () => {
+  let s = skipCountdown(modeState('saber', ['p1', 'p2', 'p3']));
+  s = run(s, 10);
+  const { p1, p2, p3 } = s.fighters;
+  p1.x = 500;
+  p1.throwsLeft = 1;
+  p2.x = 640;
+  p2.y = p1.y;
+  p2.hp = 50;
+  p3.x = 950;
+  p3.throwsLeft = 2;
+  s = run(s, 1, () => ({ p1: input({ throw: true, aimX: 1 }) }));
+  assert.equal(s.fighters.p1.throwsLeft, 0);
+  s = run(s, 30);
+  assert.equal(s.fighters.p1.kills, 1);
+  assert.equal(s.fighters.p1.throwsLeft, 5);
+  assert.equal(s.fighters.p3.throwsLeft, 2);
+  assert.equal(s.phase, 'playing');
+});
+
 test('saber throw: a round trip damages once', () => {
   let s = throwDuel();
   s = run(s, 1, () => ({ p1: input({ throw: true, aimX: 1 }) }));
@@ -1169,6 +1191,7 @@ test('saber throw: a round trip damages once', () => {
   s = run(s, 1, () => ({ p1: input({ throw: true, aimX: 1 }) }));
   s = run(s, 15);
   assert.equal(s.fighters.p2.alive, false, 'second throw finishes the duel');
+  assert.equal(s.fighters.p1.throwsLeft, 3, 'no refill in 1v1');
 });
 
 test("saber throw: it returns to its owner's hand after a miss", () => {
