@@ -5,7 +5,7 @@
 
 import {
   STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
-  ROUND_WINS_TARGET, TICK_RATE,
+  ROUND_WINS_TARGET, TICK_RATE, FINAL_KILL_SLOWMO_FRAMES,
 } from '/shared/constants.js';
 import { WEAPONS } from '/shared/weapons.js';
 import { getLevel, worldSize } from '/shared/levels.js';
@@ -32,6 +32,19 @@ const SHAKE_DECAY = 0.82;     // per-frame falloff
 const RAGDOLL_GRAVITY = 0.7;
 const RAGDOLL_FRICTION = 0.86;
 const RAGDOLL_LIFE = 150;     // frames before a corpse fades out
+
+// Final-kill slow motion (modes with finalKillSlowmo): the round-ending kill
+// is held on screen while corpses and particles drift at SLOWMO_SCALE speed and
+// the camera eases in on the kill. Cosmetic only, like hit-stop.
+const SLOWMO_FRAMES = FINAL_KILL_SLOWMO_FRAMES; // ~1.3 s at 60 fps
+const SLOWMO_SCALE = 0.3;     // speed of ragdolls/effects during the replay
+const SLOWMO_ZOOM = 1.9;      // camera zoom on the kill
+
+// Team Duel blade colors: Light side alternates blue and green, Dark is red.
+const TEAM_COLORS = {
+  light: { label: 'LIGHT SIDE', color: '#5cc8ff', blades: ['#4da6ff', '#6dff6a'] },
+  dark: { label: 'DARK SIDE', color: '#ff4040', blades: ['#ff2e2e'] },
+};
 
 // Smash-style camera: frames all living fighters, zooming between "whole
 // level fits" and CAM_MAX_ZOOM, easing toward the target each frame.
@@ -79,6 +92,16 @@ class Camera {
     }
   }
 
+  // Ease toward a fixed point and zoom (the slow-motion close-up).
+  focusOn(x, y, zoom, level) {
+    const world = worldSize(level);
+    const cx = clampCenter(x, this.viewW / 2 / zoom, world.width);
+    const cy = clampCenter(y, this.viewH / 2 / zoom, world.height);
+    this.x += (cx - this.x) * 0.1;
+    this.y += (cy - this.y) * 0.1;
+    this.zoom += (zoom - this.zoom) * 0.08;
+  }
+
   applyTransform(ctx) {
     ctx.translate(this.viewW / 2, this.viewH / 2);
     ctx.scale(this.zoom, this.zoom);
@@ -122,6 +145,19 @@ export class Renderer {
     this.ragdolls = new Map();     // fighterId → client-side corpse physics
     this._figState = new Map();    // fighterId → { wasAir, squash } for pose juice
     this._lastPhase = null;        // detects round (re)starts to clear corpses
+    this.slowmo = null;            // { frames, x, y, state } during a final-kill replay
+    this._slowmoEnabled = false;   // current mode plays final kills in slow motion
+    this._lastDeath = null;        // { x, y, at } of the most recent death event
+    this._bladeColors = new Map(); // fighterId → blade color in a team round
+    this._fighterColors = new Map(); // fighterId → body color (thrown sabers)
+    this.timeScale = 1;            // < 1 while ragdolls/effects run in slow motion
+  }
+
+  // Loops call this before drawing: true while a final-kill replay is playing,
+  // and they should hold the frozen state (renderer.slowmo.state) instead of
+  // advancing the sim / interpolation.
+  get inSlowmo() {
+    return this.slowmo != null;
   }
 
   toggleDebug() {
@@ -180,7 +216,13 @@ export class Renderer {
         this.addShake(Math.min(SHAKE_MAX, (ev.radius ?? 60) * 0.22));
         this.triggerHitStop(3);
         break;
+      case 'roundEnd':
+        if (this._slowmoEnabled && this._lastDeath && performance.now() - this._lastDeath.at < 500) {
+          this.slowmo = { frames: SLOWMO_FRAMES, x: this._lastDeath.x, y: this._lastDeath.y, state: null };
+        }
+        break;
       case 'death':
+        this._lastDeath = { x: ev.x, y: ev.y, at: performance.now() };
         this.effects.push({ type: 'splat', x: ev.x, y: ev.y, age: 0, life: 40 });
         this.spawnBlood(ev.x, ev.y, 12);
         this.spawnRagdoll(ev);
@@ -220,15 +262,28 @@ export class Renderer {
         this.addShake(10);
         this.triggerHitStop(3);
         break;
+      case 'saberBlock':
+        this.effects.push({ type: 'clash', x: ev.x, y: ev.y, age: 0, life: 10 });
+        this.addShake(6);
+        this.triggerHitStop(2);
+        break;
     }
   }
 
-  draw(state) {
+  draw(liveState) {
     const { ctx } = this;
+    // During a final-kill replay, keep drawing the moment of the kill.
+    if (this.slowmo && !this.slowmo.state) this.slowmo.state = liveState;
+    const state = this.slowmo?.state ?? liveState;
+    this.timeScale = this.slowmo ? SLOWMO_SCALE : 1;
+    this._slowmoEnabled = Boolean(getMode(state.modeId).finalKillSlowmo);
+    this._updateBladeColors(state);
+
     const levelIndex = state.levelIndex ?? 0;
     const level = getLevel(levelIndex);
     // Snap (don't glide) when the map rotates to a new level.
-    this.camera.update(state, level, levelIndex !== this._lastLevelIndex);
+    if (this.slowmo) this.camera.focusOn(this.slowmo.x, this.slowmo.y, SLOWMO_ZOOM, level);
+    else this.camera.update(state, level, levelIndex !== this._lastLevelIndex);
     this._lastLevelIndex = levelIndex;
 
     // A fresh countdown means a new round — clear last round's corpses/pose state.
@@ -274,9 +329,39 @@ export class Renderer {
     this.drawHUD(state);
     if (this.netDebug && this.netStats) this.drawNetStats();
     if (state.matchTimer != null && state.phase === 'playing') this.drawMatchClock(state);
+    if (this.slowmo) {
+      this.drawLetterbox();
+      this.slowmo.frames -= 1;
+      if (this.slowmo.frames <= 0) this.slowmo = null;
+      return; // banners wait until the replay ends
+    }
     if (state.phase === 'countdown') this.drawCountdown(state);
     if (state.phase === 'roundEnd') this.drawRoundBanner(state);
     if (state.phase === 'ended') this.drawWinner(state);
+  }
+
+  // Cinematic bars that slide in for the slow-motion replay.
+  drawLetterbox() {
+    const { ctx } = this;
+    const t = Math.min(1, (SLOWMO_FRAMES - this.slowmo.frames) / 10);
+    const bar = 70 * t;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, STAGE.width, bar);
+    ctx.fillRect(0, STAGE.height - bar, STAGE.width, bar);
+  }
+
+  // In a team round, Light blades alternate blue/green and Dark blades are red.
+  _updateBladeColors(state) {
+    this._fighterColors.clear();
+    for (const f of Object.values(state.fighters)) this._fighterColors.set(f.id, f.color);
+    this._bladeColors.clear();
+    if (!state.teamRound) return;
+    const count = { light: 0, dark: 0 };
+    for (const f of Object.values(state.fighters)) {
+      const side = TEAM_COLORS[f.team];
+      if (!side) continue;
+      this._bladeColors.set(f.id, side.blades[count[f.team]++ % side.blades.length]);
+    }
   }
 
   // Parallax backdrop: a sky gradient plus star and silhouette layers that
@@ -718,8 +803,11 @@ export class Renderer {
     // Melee blades sweep across the aim while a swing is active, and rest in
     // a raised guard otherwise.
     let weaponAngle = angle;
+    const bladeColor = this._bladeColors.get(f.id) ?? f.color;
     if (weapon.melee) {
-      if ((f.swingFrames ?? 0) > 0) {
+      if (f.blocking) {
+        weaponAngle = -Math.PI / 2 + 0.35 * (f.facing ?? 1); // guard: blade up, tipped forward
+      } else if ((f.swingFrames ?? 0) > 0) {
         const p = 1 - f.swingFrames / weapon.swingFrames; // 0 → 1 over the swing
         weaponAngle = angle + (-1.1 + 2.2 * p);
       } else {
@@ -730,8 +818,29 @@ export class Renderer {
     ctx.save();
     ctx.translate(hx * 10, NECK_Y + hy * 10);
     ctx.rotate(weaponAngle);
-    drawGunShape(ctx, weapon.id, f.color);
+    drawGunShape(ctx, weapon.id, bladeColor);
     ctx.restore();
+
+    // Raised guard: a glowing arc on the side the fighter faces.
+    if (weapon.melee && f.blocking) {
+      const face = f.facing ?? 1;
+      const pulse = 0.75 + 0.2 * Math.sin(performance.now() / 70);
+      ctx.save();
+      ctx.strokeStyle = bladeColor;
+      ctx.shadowColor = bladeColor;
+      ctx.shadowBlur = 14;
+      ctx.globalAlpha = pulse;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      const mid = face > 0 ? 0 : Math.PI;
+      ctx.arc(face * 4, -4, 36, mid - 1.0, mid + 1.0);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#ffffff'; // white-hot core, like the blade
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // Sniper laser: a line from the muzzle along the aim, raycast to the first
@@ -793,15 +902,16 @@ export class Renderer {
   // Client-side corpse physics: fly from the killing blow, tumble, land on the
   // level's solids, slide to rest, then fade. Purely cosmetic.
   stepAndDrawRagdolls(level) {
+    const ts = this.timeScale;
     for (const [id, r] of this.ragdolls) {
-      r.age += 1;
+      r.age += ts;
       if (r.age > RAGDOLL_LIFE) { this.ragdolls.delete(id); continue; }
 
       if (!r.settled) {
-        r.vy = Math.min(r.vy + RAGDOLL_GRAVITY, 18);
-        r.x += r.vx;
-        r.y += r.vy;
-        r.angle += r.angVel;
+        r.vy = Math.min(r.vy + RAGDOLL_GRAVITY * ts, 18);
+        r.x += r.vx * ts;
+        r.y += r.vy * ts;
+        r.angle += r.angVel * ts;
 
         // Rest on the first solid whose top the corpse crosses while falling.
         const foot = r.y + 24;
@@ -895,6 +1005,17 @@ export class Renderer {
   drawProjectile(p) {
     const { ctx } = this;
     const weapon = WEAPONS[p.weaponId];
+    if (p.kind === 'saber') {
+      // A spinning saber, glowing in its owner's blade color.
+      const color = this._bladeColors.get(p.ownerId) ?? this._fighterColors.get(p.ownerId) ?? '#ffffff';
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.spin ?? 0);
+      ctx.translate(-28, 0); // spin around the blade's middle
+      drawGunShape(ctx, 'saber', color);
+      ctx.restore();
+      return;
+    }
     if (p.kind === 'thrown') {
       // A tumbling gun.
       ctx.save();
@@ -980,9 +1101,9 @@ export class Renderer {
           break;
         }
         case 'blood': {
-          e.vy += 0.35; // droplets fall
-          e.x += e.vx;
-          e.y += e.vy;
+          e.vy += 0.35 * this.timeScale; // droplets fall
+          e.x += e.vx * this.timeScale;
+          e.y += e.vy * this.timeScale;
           ctx.fillStyle = `rgba(200, 40, 40, ${Math.max(0, 1 - t)})`;
           ctx.beginPath();
           ctx.arc(e.x, e.y, 2.4 * (1 - t) + 0.6, 0, Math.PI * 2);
@@ -1088,7 +1209,7 @@ export class Renderer {
           break;
         }
       }
-      e.age += 1;
+      e.age += this.timeScale;
     }
   }
 
@@ -1113,6 +1234,12 @@ export class Renderer {
       ctx.beginPath();
       ctx.roundRect(x + 8, y, slotW - 16, 60, 10);
       ctx.fill();
+      const side = state.teamRound ? TEAM_COLORS[f.team] : null;
+      if (side) {
+        ctx.strokeStyle = side.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
 
       ctx.fillStyle = f.color;
       ctx.font = compact ? 'bold 12px system-ui' : 'bold 14px system-ui';
@@ -1213,6 +1340,27 @@ export class Renderer {
       STAGE.width / 2, STAGE.height / 2 - 90);
     ctx.font = 'bold 110px system-ui';
     ctx.fillText(seconds > 0 ? String(seconds) : 'GO!', STAGE.width / 2, STAGE.height / 2);
+    if (state.teamRound) {
+      ctx.font = 'bold 30px system-ui';
+      ctx.fillStyle = TEAM_COLORS.light.color;
+      ctx.fillText('TEAM DUEL', STAGE.width / 2, STAGE.height / 2 - 140);
+      ctx.font = 'bold 22px system-ui';
+      const vs = '  vs  ';
+      const lw = ctx.measureText(TEAM_COLORS.light.label).width;
+      const vw = ctx.measureText(vs).width;
+      const dw = ctx.measureText(TEAM_COLORS.dark.label).width;
+      let x = STAGE.width / 2 - (lw + vw + dw) / 2;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = TEAM_COLORS.light.color;
+      ctx.fillText(TEAM_COLORS.light.label, x, STAGE.height / 2 + 96);
+      x += lw;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(vs, x, STAGE.height / 2 + 96);
+      x += vw;
+      ctx.fillStyle = TEAM_COLORS.dark.color;
+      ctx.fillText(TEAM_COLORS.dark.label, x, STAGE.height / 2 + 96);
+      ctx.textAlign = 'center';
+    }
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     ctx.font = '20px system-ui';
     ctx.fillText(getLevel(state.levelIndex ?? 0).name, STAGE.width / 2, STAGE.height / 2 + 56);
@@ -1224,10 +1372,13 @@ export class Renderer {
     const winner = state.roundWinnerId ? state.fighters[state.roundWinnerId] : null;
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.fillRect(0, STAGE.height / 2 - 70, STAGE.width, 110);
-    ctx.fillStyle = winner ? winner.color : '#ffffff';
+    const side = TEAM_COLORS[state.roundWinnerTeam];
+    ctx.fillStyle = side ? side.color : winner ? winner.color : '#ffffff';
     ctx.font = 'bold 54px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(winner ? `${winner.name} takes the round!` : 'DRAW!', STAGE.width / 2, STAGE.height / 2);
+    const text = side ? `The ${side.label.toLowerCase().replace(/^\w/, (c) => c.toUpperCase())} wins the round!`
+      : winner ? `${winner.name} takes the round!` : 'DRAW!';
+    ctx.fillText(text, STAGE.width / 2, STAGE.height / 2);
     ctx.textAlign = 'left';
   }
 
@@ -1297,6 +1448,8 @@ export function interpolateSnapshots(a, b, t) {
     roundNumber: b.roundNumber,
     levelIndex: b.levelIndex,
     roundWinnerId: b.roundWinnerId,
+    roundWinnerTeam: b.roundWinnerTeam,
+    teamRound: b.teamRound,
     winnerId: b.winnerId,
     modeId: b.modeId,
     matchTimer: b.matchTimer,

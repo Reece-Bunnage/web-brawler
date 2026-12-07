@@ -20,6 +20,20 @@ gantry), **Treetop Village** (no ground below the rope bridges), **Cloud
 Colony** (floating over a sunset cloud sea), **Hangar Bay** (duel on a parked
 shuttle), and **Crystal Mine** (grinders in the pit).
 
+With an even number of players (4, 6 or 8), about a third of Saber Duel rounds
+become a **Team Duel**: everyone is split at random into the Light side (blue
+and green blades, spawning left) and the Dark side (red blades, spawning
+right). Blades pass through allies, and the last side standing wins the round
+for every member. Each round's final kill plays back in slow motion.
+
+Sabers can also **block**: hold right-click (online) and any swing, punch or
+thrown saber coming from the side you face is stopped, and a blocked swing
+staggers its attacker. Hits from behind still land, you move slower behind
+your guard, and a block lasts at most 1.5 s before it needs a moment to
+recharge. **Throw** (Q) sends your saber out like a boomerang: it kills
+whoever it touches and flies back to your hand, but you're empty-handed until
+you catch it, and a guard (or a swinging blade) knocks it back.
+
 Levels are defined in `shared/levels.js` — adding one is just another entry
 in that file. Give a level a `tag` to reserve it for modes with a matching
 `levelTag` in `shared/modes.js`, and a `theme` for its own sky and lighting.
@@ -87,14 +101,16 @@ share the address with people you trust, and stop the server when you're done.
 | Jump / double jump | W or Space | ↑ |
 | Punch / fire | F | . (period) |
 | Dash | Left Shift | / (slash) |
-| Throw held gun | Q | , (comma) |
+| Throw held gun (or saber) | Q | , (comma) |
+| Block (Saber Duel, hold) | E | ; (semicolon) |
 | Drop through platform | S (on a platform) | ↓ (on a platform) |
 
 Aim is 8-way from held direction keys; with nothing held you aim where you
 face.
 
 **Online:** move with A/D, jump with W or Space, drop with S — and **aim with
-the mouse, click to fire** (F also works). Your own fighter is client-side
+the mouse, click to fire** (F also works), Q to throw, and in Saber Duel
+**hold right-click to block**. Your own fighter is client-side
 predicted, so movement feels instant even though the server is authoritative.
 
 - Unarmed you punch; with a gun you shoot. Uzis spray while held, everything

@@ -38,9 +38,10 @@ export class LocalGame {
   _frame(now) {
     if (!this.running) return;
 
-    // Hit-stop: freeze the sim for a few frames on big impacts (cosmetic).
-    if (this.renderer.hitStop > 0) {
-      this.renderer.hitStop -= 1;
+    // Hit-stop / final-kill slow motion: freeze the sim (cosmetic) while the
+    // renderer plays the moment back.
+    if (this.renderer.hitStop > 0 || this.renderer.inSlowmo) {
+      if (this.renderer.hitStop > 0) this.renderer.hitStop -= 1;
       this.lastTime = now;
       this.accumulator = 0; // don't bank owed time during the freeze
       this.renderer.draw(this.state);

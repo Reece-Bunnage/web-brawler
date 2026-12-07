@@ -103,4 +103,26 @@ export const SPAWN_INVULN_FRAMES = 60;    // 1 s of spawn protection
 export const ROUND_WINS_TARGET = 5;       // first to N round wins takes the match
 export const COUNTDOWN_FRAMES = 120;      // 2 s pre-round countdown
 export const ROUND_END_LINGER = 110;      // banner time between rounds
+
+// Saber block (hold the block input with a saber out). Stops saber swings,
+// punches and thrown sabers from the side you face; hits from behind land.
+export const BLOCK_MAX_FRAMES = 90;       // a block holds at most 1.5 s...
+export const BLOCK_BREAK_COOLDOWN = 45;   // ...then recharges for 0.75 s (release to re-block)
+export const BLOCK_RELEASE_COOLDOWN = 12; // short gap after letting go, so taps can't chain
+export const BLOCK_MOVE_FACTOR = 0.45;    // walking speed while blocking
+export const BLOCK_STAGGER_FRAMES = 24;   // a blocked swing staggers its attacker
+export const BLOCK_PUSHBACK = 9;          // shove applied to a blocked attacker
+
+// Saber throw (Saber Duel): a boomerang. It flies out, turns, and homes back
+// to its thrower, killing enemies it touches on the way.
+export const SABER_THROW_SPEED = 17;      // outbound speed
+export const SABER_RETURN_SPEED = 19;     // homing speed on the way back
+export const SABER_THROW_OUT_FRAMES = 22; // frames before it turns around
+export const SABER_THROW_MAX_FRAMES = 240;// failsafe: back in hand after 4 s
+export const SABER_THROW_RADIUS = 18;     // hit circle around the spinning blade
+export const SABER_CATCH_RADIUS = 30;     // how close it must come to be caught
+// Final-kill slow motion (modes with finalKillSlowmo): the client replays the
+// round-ending kill for this many frames, and the round-end linger is extended
+// by the same amount so the banner still gets its full time afterwards.
+export const FINAL_KILL_SLOWMO_FRAMES = 80;
 export const ENDED_LINGER_FRAMES = 90;    // pause before final results

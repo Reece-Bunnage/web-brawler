@@ -17,6 +17,11 @@
 //   bomb,             // (hot potato) { initialFuse, rearmFuse, passImmunity } in frames
 //   equip,            // weaponId everyone holds at round start (saber duel)
 //   levelTag,         // plays only levels with this tag (see levelPool in levels.js)
+//   teamEvent,        // { chance, minPlayers }: with an even headcount, a round
+//                     //   may split everyone into Light and Dark sides (no
+//                     //   friendly fire; last side standing wins the round)
+//   finalKillSlowmo,  // the client plays each round's final kill in slow motion
+//   saberThrow,       // the throw key sends a held saber out as a boomerang
 // }
 
 export const MODES = {
@@ -48,11 +53,14 @@ export const MODES = {
   },
   saber: {
     id: 'saber', name: 'Saber Duel',
-    description: 'Everyone gets a lightsaber. One hit kills — unless both are swinging and the blades clash.',
+    description: 'Everyone gets a lightsaber. One hit kills — unless the blades clash or you block (right mouse). Throw it like a boomerang. With 4, 6 or 8 players, some rounds become Light vs Dark team duels.',
     weaponSpawns: false, pickups: false, throwEnabled: false,
     respawn: false, rounds: true, winCondition: 'roundWins',
     equip: 'saber', // everyone starts each round holding this weapon
     levelTag: 'saber', // duels on its own sci-fi arenas
+    teamEvent: { chance: 0.35, minPlayers: 4 },
+    finalKillSlowmo: true,
+    saberThrow: true,
   },
   hotpotato: {
     id: 'hotpotato', name: 'Hot Potato',

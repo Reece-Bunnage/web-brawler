@@ -128,11 +128,17 @@ export class GameServer {
       kills: f.kills,
       deaths: f.deaths,
       ladderLevel: f.ladderLevel,
+      team: f.team,
       respawnTimer: f.respawnTimer,
       invulnFrames: f.invulnFrames,
       weaponId: f.weaponId,
       chargeFrames: f.chargeFrames,
       swingFrames: f.swingFrames,
+      blocking: f.blocking,
+      blockFrames: f.blockFrames,
+      blockCooldown: f.blockCooldown,
+      blockNeedsRelease: f.blockNeedsRelease,
+      saberOut: f.saberOut,
       // Movement state the client needs to re-seed its own-fighter prediction.
       jumpsRemaining: f.jumpsRemaining,
       airDashesRemaining: f.airDashesRemaining,
@@ -146,7 +152,7 @@ export class GameServer {
     }));
     const projectiles = this.state.projectiles.map((p) => ({
       id: p.id, weaponId: p.weaponId, x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy),
-      kind: p.kind, spin: p.spin,
+      kind: p.kind, spin: p.spin, ownerId: p.ownerId,
     }));
     const drops = this.state.drops.map((d) => ({
       id: d.id, weaponId: d.weaponId, x: r1(d.x), y: r1(d.y), landed: d.landed,
@@ -167,6 +173,8 @@ export class GameServer {
       roundNumber: this.state.roundNumber,
       levelIndex: this.state.levelIndex,
       roundWinnerId: this.state.roundWinnerId,
+      roundWinnerTeam: this.state.roundWinnerTeam,
+      teamRound: this.state.teamRound,
       winnerId: this.state.winnerId,
       modeId: this.state.modeId,
       matchTimer: this.state.matchTimer,

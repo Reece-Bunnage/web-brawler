@@ -32,8 +32,8 @@ export function showMainMenu({ onLocal, onOnline }) {
   local.onclick = onLocal;
   online.onclick = onOnline;
   box.append(local, online);
-  box.appendChild(el('p', 'hint', 'P1: WASD · W/Space jump · F fire · Shift dash · Q throw  —  P2: arrows · ↑ jump · . fire · / dash · , throw'));
-  box.appendChild(el('p', 'hint', 'Online: WASD move, W/Space jump, mouse aims, click fires. Guns fall from the sky — grab them!'));
+  box.appendChild(el('p', 'hint', 'P1: WASD · W/Space jump · F fire · Shift dash · Q throw · E block  —  P2: arrows · ↑ jump · . fire · / dash · , throw · ; block'));
+  box.appendChild(el('p', 'hint', 'Online: WASD move, W/Space jump, mouse aims, click fires, Q throws. Saber Duel: hold right-click to block. Guns fall from the sky — grab them!'));
 }
 
 // Pick each mode from a card list; used by the local flow before a match.

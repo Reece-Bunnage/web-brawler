@@ -219,7 +219,16 @@ function startOnlineMatch() {
       fpsWindowStart = now;
     }
 
-    if (renderer.hitStop > 0) {
+    if (renderer.inSlowmo) {
+      // Final-kill slow motion: replay the newest snapshot (the one carrying
+      // the kill; the interpolated view lags it and may show the victim still
+      // standing). Cosmetic: the server keeps running, so no desync.
+      if (!renderer.slowmo.state) {
+        const newest = net.snapshots.at(-1);
+        if (newest) renderer.slowmo.state = interpolateSnapshots(newest, newest, 1);
+      }
+      if (lastRenderState) renderer.draw(lastRenderState);
+    } else if (renderer.hitStop > 0) {
       // Hit-stop: hold the last frame for a few ticks on big impacts
       // (cosmetic; the authoritative server never pauses, so no desync).
       renderer.hitStop -= 1;

@@ -10,7 +10,8 @@ import {
   DASH_FRAMES, DASH_COOLDOWN, AIR_DASHES, WALL_SLIDE_SPEED,
   SAW_DAMAGE, HAZARD_HIT_COOLDOWN, BOUNCE_POWER, JUMP_VELOCITY,
   THROW_DAMAGE, GUN_MOUNT_Y, STAGE,
-  RESPAWN_DELAY_FRAMES, MAX_PLAYERS, FIGHTER_COLORS,
+  RESPAWN_DELAY_FRAMES, MAX_PLAYERS, FIGHTER_COLORS, FINAL_KILL_SLOWMO_FRAMES,
+  BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, SABER_THROW_MAX_FRAMES,
 } from '../shared/constants.js';
 import { LEVELS } from '../shared/levels.js';
 import { MODES } from '../shared/modes.js';
@@ -933,7 +934,7 @@ test('saber duel plays only the saber arenas, round after round; other modes nev
       for (let round = 0; round < 3; round++) {
         skipCountdown(s);
         s.fighters.p2.hp = 0; s.fighters.p2.alive = false; // p2 drops: round over
-        s = run(s, ROUND_END_LINGER + 4);
+        s = run(s, ROUND_END_LINGER + FINAL_KILL_SLOWMO_FRAMES + 4);
         ids.add(LEVELS[s.levelIndex].id);
       }
     }
@@ -958,6 +959,213 @@ test('lava is instantly fatal, cooldown or not', () => {
   s = stepGame(s, {}, DT);
   assert.equal(s.fighters.p1.alive, false, 'p1 burned up');
   assert.equal(s.fighters.p2.alive, true, 'nobody else was touched');
+});
+
+// --- Saber Duel: Team Duel rounds + final-kill slow motion --------------------
+
+const FOUR = ['p1', 'p2', 'p3', 'p4'];
+// First seed whose opening saber round is (or isn't) a team round.
+function saberRound(ids, wantTeams, levelIndex = null) {
+  for (let seed = 1; seed < 500; seed++) {
+    const s = modeState('saber', ids, seed, levelIndex);
+    if (s.teamRound === wantTeams) return skipCountdown(s);
+  }
+  throw new Error('no seed gave the wanted round type');
+}
+
+test('team duels: only in saber, only with an even headcount of 4+, and only sometimes', () => {
+  const rate = (modeId, ids) => {
+    let teams = 0;
+    for (let seed = 1; seed <= 300; seed++) if (modeState(modeId, ids, seed).teamRound) teams += 1;
+    return teams / 300;
+  };
+  const four = rate('saber', FOUR);
+  assert.ok(four > 0.2 && four < 0.5, `about a third of 4-player saber rounds are team duels (got ${four})`);
+  assert.ok(rate('saber', [...FOUR, 'p5', 'p6', 'p7', 'p8']) > 0.2, '8 players get team duels too');
+  assert.equal(rate('saber', ['p1', 'p2']), 0, 'never 1v1');
+  assert.equal(rate('saber', ['p1', 'p2', 'p3']), 0, 'never with an odd headcount');
+  assert.equal(rate('saber', [...FOUR, 'p5']), 0, 'never with 5');
+  assert.equal(rate('classic', FOUR), 0, 'never outside saber');
+});
+
+test('team duels: even sides, Light spawns left of Dark', () => {
+  const ids = [...FOUR, 'p5', 'p6', 'p7', 'p8'];
+  const s = saberRound(ids, true);
+  const all = Object.values(s.fighters);
+  const light = all.filter((f) => f.team === 'light');
+  const dark = all.filter((f) => f.team === 'dark');
+  assert.equal(light.length, 4);
+  assert.equal(dark.length, 4);
+  const rightmostLight = Math.max(...light.map((f) => f.x));
+  const leftmostDark = Math.min(...dark.map((f) => f.x));
+  // Shared center columns (floor + gantry) can put one of each side at the same x.
+  assert.ok(rightmostLight <= leftmostDark, 'no Light fighter starts right of a Dark one');
+  const avg = (list) => list.reduce((t, f) => t + f.x, 0) / list.length;
+  assert.ok(avg(light) < avg(dark), 'Light holds the left side');
+});
+
+test('team duels: blades pass through allies but still kill enemies', () => {
+  let s = saberRound(FOUR, true, LEVELS.findIndex((l) => l.id === 'icebase'));
+  const all = Object.values(s.fighters);
+  const attacker = all.find((f) => f.team === 'light');
+  const ally = all.find((f) => f.team === 'light' && f.id !== attacker.id);
+  const enemy = all.find((f) => f.team === 'dark');
+  // Ally right next to the attacker; the enemy far away for now.
+  const place = () => {
+    attacker.x = 200; ally.x = 245; ally.y = attacker.y;
+    for (const f of all) { f.vx = 0; f.invulnFrames = 0; }
+  };
+  for (const f of all) if (f !== attacker && f !== ally) f.x = 1100;
+  place();
+  s = run(s, 1, () => ({ [attacker.id]: input({ shoot: true, aimX: 1 }) }));
+  assert.equal(s.fighters[ally.id].alive, true, 'teammate unharmed');
+  assert.equal(s.fighters[ally.id].hp, MAX_HP);
+
+  s = run(s, 40); // let the swing cool down
+  const a = s.fighters[attacker.id];
+  const e = s.fighters[enemy.id];
+  e.x = a.x + 45; e.y = a.y; e.vx = 0; e.invulnFrames = 0;
+  s = run(s, 1, () => ({ [attacker.id]: input({ shoot: true, aimX: 1 }) }));
+  assert.equal(s.fighters[enemy.id].alive, false, 'enemy cut down');
+});
+
+test('team duels: the last side standing scores for every member, fallen allies too', () => {
+  let s = saberRound(FOUR, true);
+  const all = Object.values(s.fighters);
+  const light = all.filter((f) => f.team === 'light');
+  const dark = all.filter((f) => f.team === 'dark');
+  light[1].hp = 0; light[1].alive = false; // one Light member already down
+  for (const f of dark) { f.hp = 0; f.alive = false; }
+  s = run(s, 1);
+  assert.equal(s.phase, 'roundEnd');
+  assert.equal(s.roundWinnerTeam, 'light');
+  for (const f of light) assert.equal(s.fighters[f.id].roundWins, 1, `${f.id} (light) scores`);
+  for (const f of dark) assert.equal(s.fighters[f.id].roundWins, 0, `${f.id} (dark) doesn't`);
+});
+
+test('team duels: a round does not end while both sides still stand', () => {
+  let s = saberRound(FOUR, true);
+  const all = Object.values(s.fighters);
+  const light = all.filter((f) => f.team === 'light');
+  const dark = all.filter((f) => f.team === 'dark');
+  light[0].hp = 0; light[0].alive = false;
+  dark[0].hp = 0; dark[0].alive = false;
+  s = run(s, 1);
+  assert.equal(s.phase, 'playing', 'one of each side still up: keep fighting');
+});
+
+test('saber rounds linger longer after the final kill, for the slow-motion replay', () => {
+  let s = saberDuel();
+  s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }) }));
+  assert.equal(s.phase, 'roundEnd');
+  assert.ok(s.roundEndTimer >= ROUND_END_LINGER + FINAL_KILL_SLOWMO_FRAMES - 1, 'saber linger includes the replay');
+  let c = duelState();
+  c.fighters.p2.hp = 0; c.fighters.p2.alive = false;
+  c = run(c, 1);
+  assert.ok(c.roundEndTimer <= ROUND_END_LINGER, 'classic linger unchanged');
+});
+
+// --- Saber Duel: block + throw -------------------------------------------------
+
+const guardLeft = () => input({ block: true, aimX: -1 });  // p2 facing p1
+const guardRight = () => input({ block: true, aimX: 1 });  // p2 turned away
+
+test('saber block: a guard facing the attacker stops the swing and staggers them', () => {
+  let s = saberDuel();
+  s = run(s, 3, () => ({ p2: guardLeft() }));
+  assert.equal(s.fighters.p2.blocking, true, 'guard is up');
+  s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }), p2: guardLeft() }));
+  assert.equal(s.fighters.p2.alive, true, 'blocked: still alive');
+  assert.ok(s.fighters.p1.flinchFrames > 0, 'attacker staggered');
+  assert.ok(s.fighters.p1.vx < 0, 'attacker shoved back');
+  assert.ok(s.events.some((e) => e.type === 'saberBlock'), 'block event for sparks + sound');
+});
+
+test('saber block: no protection from behind', () => {
+  let s = saberDuel();
+  s = run(s, 3, () => ({ p2: guardRight() }));
+  s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }), p2: guardRight() }));
+  assert.equal(s.fighters.p2.alive, false, 'a swing in the back still kills');
+});
+
+test('saber block: holds at most BLOCK_MAX_FRAMES, then needs a release and a recharge', () => {
+  let s = saberDuel();
+  s = run(s, BLOCK_MAX_FRAMES + 3, () => ({ p2: guardLeft() }));
+  assert.equal(s.fighters.p2.blocking, false, 'guard broke');
+  s = run(s, BLOCK_BREAK_COOLDOWN + 10, () => ({ p2: guardLeft() }));
+  assert.equal(s.fighters.p2.blocking, false, 'still down while held: must release');
+  s = run(s, 1, () => ({ p2: input({ aimX: -1 }) }));
+  s = run(s, 2, () => ({ p2: guardLeft() }));
+  assert.equal(s.fighters.p2.blocking, true, 'released, recharged: guard back up');
+});
+
+test('saber block: slower walking and no swinging behind a guard', () => {
+  const walk = (block) => {
+    let s = saberDuel();
+    s.fighters.p2.x = 1000;
+    s = run(s, 30, () => ({ p1: input({ right: true, block, aimX: 1 }) }));
+    return Math.abs(s.fighters.p1.vx);
+  };
+  assert.ok(walk(true) < walk(false) * 0.6, 'blocking slows you down');
+
+  let s = saberDuel();
+  s = run(s, 3, () => ({ p1: input({ block: true, aimX: 1 }) }));
+  s = run(s, 1, () => ({ p1: input({ block: true, shoot: true, aimX: 1 }) }));
+  assert.equal(s.fighters.p1.swingFrames, 0, 'no swing while blocking');
+  assert.equal(s.fighters.p2.alive, true);
+});
+
+function throwDuel() {
+  let s = saberDuel();
+  s.fighters.p2.x = 720; // out of swing range, in the throw's path
+  s.fighters.p2.vx = 0;
+  return s;
+}
+
+test('saber throw: the boomerang kills, comes back, and is caught', () => {
+  let s = throwDuel();
+  s = run(s, 1, () => ({ p1: input({ throw: true, aimX: 1 }) }));
+  assert.equal(s.fighters.p1.weaponId, null, 'hands empty while it flies');
+  assert.equal(s.projectiles.filter((p) => p.kind === 'saber').length, 1);
+  s = run(s, 30);
+  assert.equal(s.fighters.p2.alive, false, 'the flying saber kills');
+  assert.equal(s.roundWinnerId, 'p1');
+});
+
+test("saber throw: it returns to its owner's hand after a miss", () => {
+  let s = throwDuel();
+  s.fighters.p2.x = 1100; // well clear
+  s = run(s, 1, () => ({ p1: input({ throw: true, aimX: 0, aimY: -1 }) })); // straight up
+  let caught = false;
+  for (let i = 0; i < SABER_THROW_MAX_FRAMES + 5 && !caught; i++) {
+    s = run(s, 1);
+    caught = s.fighters.p1.weaponId === 'saber';
+  }
+  assert.ok(caught, 'saber back in hand');
+  assert.equal(s.projectiles.length, 0);
+  assert.equal(s.fighters.p2.alive, true);
+});
+
+test('saber throw: a guard facing it knocks it back', () => {
+  let s = throwDuel();
+  s = run(s, 3, () => ({ p2: guardLeft() }));
+  s = run(s, 1, () => ({ p1: input({ throw: true, aimX: 1 }), p2: guardLeft() }));
+  let blocked = false;
+  for (let i = 0; i < 30; i++) {
+    s = run(s, 1, () => ({ p2: guardLeft() }));
+    blocked ||= s.events.some((e) => e.type === 'saberBlock');
+  }
+  assert.ok(blocked, 'the guard stopped it');
+  assert.equal(s.fighters.p2.alive, true, 'blocker unharmed');
+  for (let i = 0; i < SABER_THROW_MAX_FRAMES && s.fighters.p1.weaponId !== 'saber'; i++) s = run(s, 1);
+  assert.equal(s.fighters.p1.weaponId, 'saber', 'knocked back home to the thrower');
+});
+
+test('saber throw: other modes still throw guns', () => {
+  let c = duelState();
+  arm(c.fighters.p1, 'pistol');
+  c = run(c, 1, () => ({ p1: input({ throw: true, aimX: 1 }) }));
+  assert.ok(!c.projectiles.some((p) => p.kind === 'saber'), 'classic throws guns, not sabers');
 });
 
 // --- Runner -----------------------------------------------------------------

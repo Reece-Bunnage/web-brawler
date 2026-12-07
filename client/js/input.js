@@ -1,4 +1,5 @@
-// Keyboard/mouse → sim input objects: { left, right, down, jump, shoot, aimX, aimY }.
+// Keyboard/mouse → sim input objects: { left, right, down, jump, shoot, dash,
+// throw, block, aimX, aimY }. Online, the right mouse button blocks.
 // Local mode: two players on one keyboard, aim synthesized 8-way from held
 // direction keys. Online mode: P1 keys for movement + mouse for aim/fire.
 // Fields are raw held-state; the sim edge-detects via prev-input.
@@ -20,6 +21,7 @@ export const DEFAULT_BINDINGS = {
   KeyF: [0, 'shoot'],
   ShiftLeft: [0, 'dash'],
   KeyQ: [0, 'throw'],
+  KeyE: [0, 'block'],
   // Player 2 (arrow cluster). Up Arrow is jump + aim-up.
   ArrowLeft: [1, 'left'],
   ArrowRight: [1, 'right'],
@@ -28,17 +30,18 @@ export const DEFAULT_BINDINGS = {
   Period: [1, 'shoot'],
   Slash: [1, 'dash'],
   Comma: [1, 'throw'],
+  Semicolon: [1, 'block'],
 };
 
 function emptyKeys() {
-  return { left: false, right: false, up: false, down: false, jump: false, shoot: false, dash: false, throw: false };
+  return { left: false, right: false, up: false, down: false, jump: false, shoot: false, dash: false, throw: false, block: false };
 }
 
 export class InputManager {
   constructor(bindings = DEFAULT_BINDINGS) {
     this.bindings = bindings;
     this.players = [emptyKeys(), emptyKeys()];
-    this.mouse = { x: STAGE.width / 2, y: STAGE.height / 2, down: false };
+    this.mouse = { x: STAGE.width / 2, y: STAGE.height / 2, down: false, block: false };
     this.canvas = null;
     this._onKey = this._onKey.bind(this);
   }
@@ -55,14 +58,21 @@ export class InputManager {
       this.mouse.x = world.x;
       this.mouse.y = world.y;
     });
-    canvas.addEventListener('mousedown', (e) => { if (e.button === 0) this.mouse.down = true; });
-    window.addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.down = false; });
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0) this.mouse.down = true;
+      if (e.button === 2) this.mouse.block = true; // right button: hold to block
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouse.down = false;
+      if (e.button === 2) this.mouse.block = false;
+    });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   reset() {
     this.players = [emptyKeys(), emptyKeys()];
     this.mouse.down = false;
+    this.mouse.block = false;
   }
 
   _onKey(e) {
@@ -99,6 +109,7 @@ export class InputManager {
       shoot: k.shoot,
       dash: k.dash,
       throw: k.throw,
+      block: k.block,
       aimX: (k.right ? 1 : 0) - (k.left ? 1 : 0),
       aimY: (k.down ? 1 : 0) - (k.up ? 1 : 0),
     };
@@ -118,6 +129,7 @@ export class InputManager {
       shoot: this.mouse.down || k.shoot,
       dash: k.dash,
       throw: k.throw,
+      block: this.mouse.block || k.block,
       aimX: this.mouse.x - selfScreenX,
       aimY: this.mouse.y - selfScreenY,
     };
