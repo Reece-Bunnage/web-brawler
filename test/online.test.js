@@ -70,6 +70,24 @@ try {
   assert.equal(me(alice).hp, MAX_HP);
   assert.equal(typeof alice.snapshots.at(-1).levelIndex, 'number', 'levelIndex in snapshots');
 
+  // A remote observer must receive the emote throughout multiple loops,
+  // rather than only the owner's client-side prediction showing it.
+  const emoteStart = bob.snapshots.at(-1).tick;
+  const emoter = setInterval(() => sendInput(alice, { emote: true }), 33);
+  try {
+    await sleep(1800);
+    const observed = bob.snapshots.filter(s => s.tick > emoteStart + 12);
+    assert.ok(observed.length > 30, 'observer receives snapshots during emote');
+    assert.ok(observed.every(s => s.fighters.find(f => f.id === alice.id)?.emoteFrames > 0),
+      'remote player sees emote continuously across loop boundaries');
+    assert.equal(me(bob).emoteFrames, 0, 'emote applies only to its owner');
+  } finally {
+    clearInterval(emoter);
+    sendInput(alice, {});
+  }
+  await sleep(200);
+  assert.equal(foe(bob).emoteFrames, 0, 'observer sees emote stop after release');
+
   // Alice walks right until she's in punch range of Bob.
   const xStart = me(alice).x;
   const walker = setInterval(() => sendInput(alice, { right: true, aimX: 1 }), 33);

@@ -22,10 +22,11 @@ import {
   BLOCK_STAGGER_FRAMES, PARRY_WINDOW, SABER_THROW_LIMIT,
   SABER_THROW_OFFSET, SABER_THROW_SPEED, SABER_RETURN_SPEED, SABER_THROW_OUT_FRAMES, SABER_THROW_MAX_FRAMES,
   SABER_THROW_RADIUS, SABER_CATCH_RADIUS,
-  SURVIVAL,
+  SURVIVAL, EMOTE_FRAMES,
 } from './constants.js';
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
-import { blastBounds, levelPool } from './levels.js';
+import { blastBounds, levelPool, LEVELS } from './levels.js';
+import { colorFor, normalizeSettings } from './lobby.js';
 import { getMode } from './modes.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
@@ -34,7 +35,7 @@ import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
-  block: false,
+  block: false, emote: false,
   aimX: 0, aimY: 0,
 });
 
@@ -44,7 +45,7 @@ const DROP_THROUGH_FRAMES = 10;
 // --- State construction ---------------------------------------------------
 
 // levelIndex: pass an index to pin the map (tests); null picks one by seed.
-export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, modeId = 'classic') {
+export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, modeId = 'classic', settings = {}) {
   const fighters = {};
   fighterConfigs.forEach((cfg, i) => {
     fighters[cfg.id] = createFighter(cfg, i);
@@ -54,6 +55,7 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
     tick: 0,
     phase: 'countdown',
     modeId: mode.id,
+    settings: normalizeSettings(settings),
     startingPlayers: fighterConfigs.length,
     countdownTimer: COUNTDOWN_FRAMES,
     roundEndTimer: 0,
@@ -78,6 +80,7 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
   };
   const pool = levelPool(mode.levelTag);
   state.levelIndex = levelIndex ?? pool[Math.floor(nextRandom(state) * pool.length)];
+  if (mode.id === 'saber' && state.settings.map !== 'random') state.levelIndex = LEVELS.findIndex(l => l.id === state.settings.map);
   resetFightersForRound(state);
   if (mode.survival) initializeSurvival(state);
   return state;
@@ -92,7 +95,9 @@ function createFighter(cfg, index) {
     id: cfg.id,
     name: cfg.name || cfg.id,
     colorIndex: index % FIGHTER_COLORS.length,
-    color: FIGHTER_COLORS[index % FIGHTER_COLORS.length],
+    color: colorFor(cfg.colorId)?.color ?? FIGHTER_COLORS[index % FIGHTER_COLORS.length],
+    colorId: colorFor(cfg.colorId)?.id ?? null,
+    preferredSide: colorFor(cfg.colorId)?.side ?? null,
     x: 0, y: 0, vx: 0, vy: 0,
     facing: index % 2 === 0 ? 1 : -1,
     aimX: index % 2 === 0 ? 1 : -1,
@@ -116,6 +121,7 @@ function createFighter(cfg, index) {
     fireCooldown: 0,
     chargeFrames: 0,         // > 0 while charging a charge-weapon (sniper)
     swingFrames: 0,          // > 0 while a melee swing is active (clash-parries)
+    emoteFrames: 0,
     blocking: false,         // saber block held up this tick
     blockFrames: 0,          // how long the current block has been held
     blockCooldown: 0,        // frames until blocking is allowed again
@@ -146,12 +152,11 @@ function resetFightersForRound(state) {
   assignTeams(state, mode, list);
   if (state.teamRound) {
     // Light side spawns on the left, Dark on the right.
-    const half = list.length / 2;
     const byX = [...spawnPoints].sort((a, b) => a.x - b.x);
     const light = list.filter((f) => f.team === 'light');
     const dark = list.filter((f) => f.team === 'dark');
     list = [...light, ...dark];
-    spawnPoints = [...byX.slice(0, half), ...byX.slice(byX.length - half)];
+    spawnPoints = [...byX.slice(0, light.length), ...byX.slice(byX.length - dark.length)];
   }
   list.forEach((f, i) => {
     const spawn = spawnPoints[i % spawnPoints.length];
@@ -175,6 +180,14 @@ function assignTeams(state, mode, list) {
   state.teamRound = false;
   for (const f of list) f.team = null;
   const ev = mode.teamEvent;
+  if (ev && list.every(f => f.preferredSide)) {
+    const policy = state.settings?.teams ?? 'mixed';
+    if (policy === 'off' || new Set(list.map(f => f.preferredSide)).size < 2) return;
+    if (policy === 'mixed' && (list.length < ev.minPlayers || nextRandom(state) >= ev.chance)) return;
+    for (const f of list) f.team = f.preferredSide;
+    state.teamRound = true;
+    return;
+  }
   if (!ev || list.length < ev.minPlayers || list.length % 2 !== 0) return;
   if (nextRandom(state) >= ev.chance) return;
   const order = [...list];
@@ -205,6 +218,7 @@ function resetFighterCombatState(f) {
   f.fireCooldown = 0;
   f.chargeFrames = 0;
   f.swingFrames = 0;
+  f.emoteFrames = 0;
   f.blocking = false;
   f.blockFrames = 0;
   f.blockCooldown = 0;
@@ -349,6 +363,7 @@ export function predictFighterStep(fighter, input, levelIndex, modeId = 'classic
 // --- Fighter stepping -----------------------------------------------------------
 
 function stepFighter(state, fighter, input, mode) {
+  fighter.emoteFrames = Math.max(0, (fighter.emoteFrames ?? 0) - 1);
   if (fighter.fireCooldown > 0) fighter.fireCooldown -= 1;
   if (fighter.flinchFrames > 0) fighter.flinchFrames -= 1;
   if (fighter.dropThroughTimer > 0) fighter.dropThroughTimer -= 1;
@@ -358,6 +373,7 @@ function stepFighter(state, fighter, input, mode) {
 
   if (fighter.flip && ++fighter.flip.age >= FLIP_FRAMES) fighter.flip = null;
   if (fighter.staggerFrames > 0) {
+    fighter.emoteFrames = 0;
     fighter.staggerFrames--;
     stepFighterPhysics(state, fighter, EMPTY_INPUT);
     return;
@@ -387,6 +403,13 @@ function stepFighter(state, fighter, input, mode) {
   }
 
   stepFighterPhysics(state, fighter, input);
+  // Cosmetic pose only: all normal controls work and immediately cancel it.
+  const canEmote = !fighter.isNpc && fighter.onGround && Math.abs(fighter.vx) < 0.5
+    && !fighter.flinchFrames && !fighter.swingFrames && !fighter.dashFrames
+    && !fighter.blocking && !fighter.saberOut && !fighter.chargeFrames
+    && !['left', 'right', 'down', 'jump', 'shoot', 'dash', 'throw', 'block'].some(key => input[key]);
+  if (!canEmote || !input.emote) fighter.emoteFrames = 0;
+  else if (!fighter.emoteFrames) fighter.emoteFrames = EMOTE_FRAMES;
 }
 
 // Saber block: held with a saber out, for at most BLOCK_MAX_FRAMES. A block
@@ -988,6 +1011,7 @@ function killFighter(state, victim, attackerId = null, cause = 'combat') {
   const mode = getMode(state.modeId);
   victim.hp = 0;
   victim.alive = false;
+  victim.emoteFrames = 0;
   victim.weaponId = null;
   victim.chargeFrames = 0;
   victim.deaths += 1;
@@ -1296,7 +1320,7 @@ function beginNextRoundOrEnd(state) {
   // A team round can bring several players to the target at once: most round
   // wins takes it, then most kills, then join order.
   const champion = Object.values(state.fighters)
-    .filter((f) => f.roundWins >= ROUND_WINS_TARGET)
+    .filter((f) => f.roundWins >= (state.modeId === 'saber' ? state.settings?.roundWins ?? ROUND_WINS_TARGET : ROUND_WINS_TARGET))
     .sort((a, b) => b.roundWins - a.roundWins || b.kills - a.kills)[0];
   if (champion) {
     state.phase = 'ended';
@@ -1316,7 +1340,7 @@ function beginNextRoundOrEnd(state) {
   // Rotate the map: a different level from this mode's pool than the one
   // just played.
   const pool = levelPool(getMode(state.modeId).levelTag);
-  if (pool.length > 1) {
+  if (pool.length > 1 && !(state.modeId === 'saber' && state.settings?.map !== 'random' && state.settings?.map)) {
     let next = state.levelIndex;
     while (next === state.levelIndex) {
       next = pool[Math.floor(nextRandom(state) * pool.length)];

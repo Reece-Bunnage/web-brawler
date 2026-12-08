@@ -6,6 +6,8 @@ export const MSG = {
   JOIN: 'JOIN',
   READY: 'READY',
   SET_MODE: 'SET_MODE',
+  SET_SETTINGS: 'SET_SETTINGS',
+  SELECT_COLOR: 'SELECT_COLOR',
   START_MATCH: 'START_MATCH',
   INPUT: 'INPUT',
   // Server → Client
@@ -21,6 +23,8 @@ export const MSG = {
 export const join = (name) => ({ type: MSG.JOIN, name });
 export const ready = (isReady) => ({ type: MSG.READY, ready: isReady });
 export const setMode = (modeId) => ({ type: MSG.SET_MODE, modeId }); // host only
+export const setSettings = (settings) => ({ type: MSG.SET_SETTINGS, settings });
+export const selectColor = (colorId) => ({ type: MSG.SELECT_COLOR, colorId });
 export const startMatch = () => ({ type: MSG.START_MATCH });
 export const inputMsg = (seq, input) => ({ type: MSG.INPUT, seq, input });
 
@@ -28,7 +32,7 @@ export const inputMsg = (seq, input) => ({ type: MSG.INPUT, seq, input });
 // version identifies the server's running code, so a page loaded from an
 // older run can tell it's stale (see net.js).
 export const welcome = (yourId, version) => ({ type: MSG.WELCOME, yourId, version });
-export const lobbyState = (players, hostId, modeId) => ({ type: MSG.LOBBY_STATE, players, hostId, modeId });
+export const lobbyState = (players, hostId, modeId, settings) => ({ type: MSG.LOBBY_STATE, players, hostId, modeId, settings });
 export const matchStart = (stageId, fighters, yourId, modeId) => ({ type: MSG.MATCH_START, stageId, fighters, yourId, modeId });
 export const snapshot = (tick, phase, fighters, events, extra = {}) =>
   ({ type: MSG.SNAPSHOT, tick, phase, fighters, events, ...extra });

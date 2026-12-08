@@ -3,6 +3,7 @@
 
 import { FIGHTER_COLORS, MAX_PLAYERS } from '/shared/constants.js';
 import { MODES, MODE_IDS, getMode } from '/shared/modes.js';
+import { PLAYER_COLORS, colorFor, normalizeSettings, SABER_MAPS } from '/shared/lobby.js';
 
 const root = document.getElementById('ui');
 
@@ -33,7 +34,7 @@ export function showMainMenu({ onLocal, onOnline }) {
   online.onclick = onOnline;
   box.append(local, online);
   box.appendChild(el('p', 'hint', 'P1: WASD · W/Space jump · F fire · Shift dash · Q throw · E block  —  P2: arrows · ↑ jump · . fire · / dash · , throw · ; block'));
-  box.appendChild(el('p', 'hint', 'Online: WASD move, W/Space jump, mouse aims, click fires, Q throws. Saber Duel: hold right-click to block. Guns fall from the sky — grab them!'));
+  box.appendChild(el('p', 'hint', 'Online: WASD move, W/Space jump, mouse aims, click fires, Q throws. Hold 1 to emote; release to stop (local P2: NumPad 1). Saber Duel: hold right-click to block. Guns fall from the sky — grab them!'));
 }
 
 // Pick each mode from a card list; used by the local flow before a match.
@@ -106,12 +107,14 @@ export function showNamePrompt({ onSubmit }) {
   input.focus();
 }
 
-// Re-rendered on every LOBBY_STATE broadcast. Colors are assigned by join
-// order — no character select in Stick Fight, your color is your identity.
-export function showLobby({ players, hostId, yourId, modeId = 'classic', onReady, onStart, onModeChange }) {
+// Re-rendered from authoritative lobby state so everyone sees the same picks.
+export function showLobby({ players, hostId, yourId, modeId = 'classic', settings,
+  onReady, onStart, onModeChange, onSettingsChange, onColorChange }) {
   const you = players.find((p) => p.id === yourId);
   const isHost = hostId === yourId;
   const box = panel('LOBBY');
+  box.classList.add('lobby-panel');
+  settings = normalizeSettings(settings);
 
   // Game mode: the host picks, everyone else sees the pick live.
   const modeRow = el('div', 'lobby-row');
@@ -132,15 +135,74 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', onReady
   box.appendChild(modeRow);
   box.appendChild(el('p', 'hint', getMode(modeId).description));
 
+  if (modeId === 'saber') {
+    const section = el('div', 'lobby-settings');
+    section.appendChild(el('h2', null, 'Saber settings'));
+    const choices = [
+      ['roundWins', 'Match length', [[5, 'First to 5'], [10, 'First to 10']]],
+      ['teams', 'Rounds', [['mixed', 'Mixed: solo + team rounds'], ['off', 'Free-for-all only'], ['always', 'Light vs Dark every round']]],
+      ['map', 'Arena', [['random', 'Rotate arenas'], ...SABER_MAPS.map(l => [l.id, l.name])]],
+    ];
+    for (const [key, title, options] of choices) {
+      const label = el('label', 'setting-row');
+      label.appendChild(el('span', null, title));
+      const select = el('select', 'mode-select');
+      select.setAttribute('aria-label', title);
+      select.disabled = !isHost;
+      for (const [value, text] of options) {
+        const option = el('option', null, text);option.value = value;
+        option.selected = String(settings[key]) === String(value);select.appendChild(option);
+      }
+      select.onchange = () => onSettingsChange?.({ ...settings, [key]: key === 'roundWins' ? Number(select.value) : select.value });
+      label.appendChild(select);section.appendChild(label);
+    }
+    section.appendChild(el('p', 'hint', 'The host chooses settings. Setting or color changes reset ready checks.'));
+    box.appendChild(section);
+  }
+
+  const picker = el('div', 'color-picker');
+  picker.appendChild(el('h2', null, 'Choose your color'));
+  const groups = el('div', 'color-groups');
+  for (const side of ['light', 'dark']) {
+    const group = el('fieldset', 'color-group');
+    const count = players.filter(p => colorFor(p.colorId)?.side === side).length;
+    group.appendChild(el('legend', null, `${side === 'light' ? 'Light Side' : 'Dark Side'} · ${count} player${count === 1 ? '' : 's'}`));
+    const colors = el('div', 'color-options');
+    for (const color of PLAYER_COLORS.filter(c => c.side === side)) {
+      const owner = players.find(p => p.colorId === color.id);
+      const selected = you?.colorId === color.id;
+      const button = el('button', 'color-option');
+      button.style.setProperty('--swatch', color.color);
+      button.setAttribute('aria-label', `${color.name}, ${side === 'light' ? 'Light Side' : 'Dark Side'}${owner && !selected ? ', taken by ' + owner.name : ''}`);
+      button.setAttribute('aria-pressed', String(selected));
+      button.disabled = Boolean(owner && !selected);
+      button.appendChild(el('span', 'color-swatch', selected ? '✓' : ''));
+      button.appendChild(el('span', null, color.name));
+      button.appendChild(el('small', null, selected ? 'You' : owner ? 'Taken' : 'Available'));
+      button.onclick = () => { if (!selected) onColorChange?.(color.id); };
+      colors.appendChild(button);
+    }
+    group.appendChild(colors);groups.appendChild(group);
+  }
+  picker.appendChild(groups);
+  picker.appendChild(el('p', 'hint', 'Your color sets your fighter and saber color. In Saber team rounds, you fight for the side shown above.'));
+  box.appendChild(picker);
+  const bothSides = new Set(players.map(p => colorFor(p.colorId)?.side).filter(Boolean)).size === 2;
+  if (modeId === 'saber' && settings.teams !== 'off') box.appendChild(el('p', 'hint',
+    bothSides ? 'Sides stay as chosen, even if the teams are uneven. Mixed rounds include teams with 4+ players.'
+      : settings.teams === 'always' ? 'Choose at least one color from each side to start a team match.'
+        : 'Choose colors from both sides for team rounds; otherwise all rounds are free-for-all.'));
+
   const list = el('div', 'lobby-list');
   players.forEach((p, i) => {
-    const color = FIGHTER_COLORS[i % FIGHTER_COLORS.length];
+    const color = colorFor(p.colorId)?.color ?? FIGHTER_COLORS[i % FIGHTER_COLORS.length];
     const row = el('div', 'lobby-row');
     const name = el('span', 'lobby-name',
       `${p.name}${p.id === hostId ? ' (host)' : ''}${p.id === yourId ? ' — you' : ''}`);
     name.style.color = color;
     row.appendChild(name);
-    row.appendChild(el('span', 'lobby-status', p.ready ? 'READY' : 'waiting…'));
+    const side = colorFor(p.colorId)?.side;
+    row.appendChild(el('span', 'lobby-status', `${side ? side === 'light' ? 'Light Side · ' : 'Dark Side · ' : ''}${p.ready ? 'READY' : 'waiting…'}`));
     list.appendChild(row);
   });
   box.appendChild(list);
@@ -152,7 +214,8 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', onReady
   if (isHost) {
     const start = el('button', 'btn btn-primary', 'Start Match');
     const minimum = getMode(modeId).minPlayers ?? 2;
-    start.disabled = !(players.length >= minimum && players.every((p) => p.ready));
+    start.disabled = !(players.length >= minimum && players.every((p) => p.ready))
+      || (modeId === 'saber' && settings.teams === 'always' && !bothSides);
     start.onclick = onStart;
     box.appendChild(start);
     if (start.disabled) box.appendChild(el('p', 'hint', `Needs ${minimum}–${MAX_PLAYERS} players, all ready.`));

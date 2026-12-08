@@ -22,6 +22,7 @@ export const DEFAULT_BINDINGS = {
   ShiftLeft: [0, 'dash'],
   KeyQ: [0, 'throw'],
   KeyE: [0, 'block'],
+  Digit1: [0, 'emote'],
   // Player 2 (arrow cluster). Up Arrow is jump + aim-up.
   ArrowLeft: [1, 'left'],
   ArrowRight: [1, 'right'],
@@ -31,10 +32,11 @@ export const DEFAULT_BINDINGS = {
   Slash: [1, 'dash'],
   Comma: [1, 'throw'],
   Semicolon: [1, 'block'],
+  Numpad1: [1, 'emote'],
 };
 
 function emptyKeys() {
-  return { left: false, right: false, up: false, down: false, jump: false, shoot: false, dash: false, throw: false, block: false };
+  return { left: false, right: false, up: false, down: false, jump: false, shoot: false, dash: false, throw: false, block: false, emote: false };
 }
 
 export class InputManager {
@@ -110,6 +112,7 @@ export class InputManager {
       dash: k.dash,
       throw: k.throw,
       block: k.block,
+      emote: k.emote,
       aimX: (k.right ? 1 : 0) - (k.left ? 1 : 0),
       aimY: (k.down ? 1 : 0) - (k.up ? 1 : 0),
     };
@@ -130,6 +133,7 @@ export class InputManager {
       dash: k.dash,
       throw: k.throw,
       block: this.mouse.block || k.block,
+      emote: k.emote,
       aimX: this.mouse.x - selfScreenX,
       aimY: this.mouse.y - selfScreenY,
     };

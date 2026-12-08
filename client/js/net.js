@@ -2,7 +2,7 @@
 // sending (on change + ~30 Hz keepalive), and snapshot buffering for the
 // renderer's interpolation.
 
-import { MSG, encode, decode, join, ready, setMode, startMatch, inputMsg }
+import { MSG, encode, decode, join, ready, setMode, setSettings, selectColor, startMatch, inputMsg }
   from '/shared/protocol.js';
 import {
   SNAPSHOT_RATE, TICK_RATE, INTERP_MIN_MS, INTERP_MAX_MS, INTERP_GAP_MULT,
@@ -112,6 +112,8 @@ export class NetClient {
   join(name) { this.send(join(name)); }
   setReady(isReady) { this.send(ready(isReady)); }
   setMode(modeId) { this.send(setMode(modeId)); }
+  setSettings(settings) { this.send(setSettings(settings)); }
+  selectColor(colorId) { this.send(selectColor(colorId)); }
   startMatch() { this.send(startMatch()); }
 
   // One seq-stamped input per local sim tick (60 Hz), driven by main.js's

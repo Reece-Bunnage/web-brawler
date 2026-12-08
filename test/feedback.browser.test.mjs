@@ -14,9 +14,11 @@ const page = `<!doctype html><body style="margin:0;background:#0c101a;color:whit
 <script type="module">
 import { Renderer, interpolateSnapshots } from '/client/js/renderer.js';
 import { AudioManager } from '/client/js/audio.js';
+import { InputManager } from '/client/js/input.js';
 import { createInitialState, stepGame } from '/shared/simulation.js';
 import { roundHighlightsFor } from '/shared/feedback.js';
 import { LEVELS } from '/shared/levels.js';
+import { PLAYER_COLORS, SABER_MAPS } from '/shared/lobby.js';
 try {
   const check=(value,label)=>{if(!value)throw new Error(label)};
   const state=createInitialState(Array.from({length:8},(_,i)=>({id:'p'+i,name:['Alice','Bob','Casey','Devin','Emery','Frankie','Gabriel','Harper'][i]})),1,LEVELS.findIndex(l=>l.id==='outpost'),'saber');
@@ -42,6 +44,67 @@ try {
     const rendered=interpolateSnapshots(snap,snap,0.5);
     check(rendered.killFeed.length===4 && rendered.roundHighlights.length===state.roundHighlights.length,'Snapshot feedback lost');
   }
+  // Exercise complete elimination effects, including slow-motion floor
+  // collision, the one-time bounce, cleanup, and respawn cancellation.
+  for(const cause of ['saber','saberThrow','combat']){
+    const canvas=document.createElement('canvas');canvas.width=1280;canvas.height=720;
+    const r=new Renderer(canvas), level={solids:[{x:0,y:500,w:1280,h:100}]};
+    r.addEvent({type:'death',id:'victim',attackerId:'p0',x:600,y:440,vx:4,vy:2,color:'#5cc8ff',cause});
+    const body=r.ragdolls.get('victim');
+    const saber=cause!=='combat';
+    check(r.effects.some(e=>e.type==='saberDeath')===saber,'Death effect must match cause');
+    r.timeScale=0.3;
+    for(let i=0;i<200;i++){r.stepAndDrawRagdolls(level);r.drawEffects();}
+    check(Number.isFinite(body.x)&&Number.isFinite(body.angle),'Invalid ragdoll pose');
+    check(body.y<=476,'Corpse tunneled through floor in slow motion');
+    check(body.bounced===saber,'Saber death must bounce exactly once');
+    for(let i=0;i<400;i++){r.stepAndDrawRagdolls(level);r.drawEffects();}
+    check(r.ragdolls.size===0&&r.effects.length===0,'Death effects did not expire');
+    r.addEvent({type:'death',id:'victim',x:600,y:440,cause});
+    r.addEvent({type:'respawn',id:'victim',x:600,y:440});
+    check(!r.ragdolls.has('victim'),'Respawn left a duplicate corpse');
+  }
+  const deathCanvas=document.createElement('canvas');deathCanvas.width=1280;deathCanvas.height=720;document.body.append(deathCanvas);
+  const deathRenderer=new Renderer(deathCanvas);
+  state.phase='playing';state.fighters.p7.alive=false;
+  deathRenderer.draw(state);
+  deathRenderer.addEvent({type:'death',id:'p7',attackerId:'p2',cause:'saberThrow',x:state.fighters.p7.x,y:state.fighters.p7.y,vx:-5,vy:-2,color:state.fighters.p7.color});
+  for(let i=0;i<8;i++)deathRenderer.draw(state);
+  state.fighters.p7.alive=true;
+  const emoteCanvas=document.createElement('canvas');emoteCanvas.width=1280;emoteCanvas.height=720;document.body.append(emoteCanvas);
+  const emoteRenderer=new Renderer(emoteCanvas);
+  Object.values(state.fighters).forEach((f,i)=>{f.emoteFrames=72-i*3;f.blocking=false;f.swingFrames=0;});
+  state.tick=160;emoteRenderer.draw(state);
+  // Sample the same fighter through a full squat: verify the pose changes
+  // while its world position and planted feet remain fixed.
+  const dancer=state.fighters.p0, poses=[];
+  const moveTo=emoteRenderer.ctx.moveTo.bind(emoteRenderer.ctx);
+  const heads=[], feet=[];
+  const arc=emoteRenderer.ctx.arc.bind(emoteRenderer.ctx);
+  const lineTo=emoteRenderer.ctx.lineTo.bind(emoteRenderer.ctx);
+  // Keep the emote timer fixed to reproduce repeated prediction resets.
+  for(const tick of [0,6,12,18]){
+    const points=[];
+    emoteRenderer.ctx.moveTo=(x,y)=>{points.push([x,y]);moveTo(x,y)};
+    emoteRenderer.ctx.arc=(x,y,r,...args)=>{if(r===8)heads.push(y);arc(x,y,r,...args)};
+    emoteRenderer.ctx.lineTo=(x,y)=>{if(y===31)feet.push([x,y]);lineTo(x,y)};
+    emoteRenderer.drawFighter({...dancer,emoteFrames:72},tick,null);
+    poses.push(JSON.stringify(points));
+  }
+  emoteRenderer.ctx.moveTo=moveTo;
+  emoteRenderer.ctx.arc=arc;emoteRenderer.ctx.lineTo=lineTo;
+  check(new Set(poses).size>=3,'Emote appears static across its animation cycle');
+  check(Math.max(...heads)-Math.min(...heads)>=28,'Crouch does not visibly lower the head');
+  check(feet.length===8&&feet.every(([x,y])=>Math.abs(x)===10&&y===31),'Crouch feet must stay planted');
+  const keys=new InputManager();
+  keys._onKey(new KeyboardEvent('keydown',{code:'Digit1'}));
+  check(keys.getInput(0).emote&&keys.getMouseAimInput(0,0).emote,'Emote missing from local or online input');
+  keys._onKey(new KeyboardEvent('keyup',{code:'Digit1'}));
+  check(!keys.getInput(0).emote,'Emote key did not release');
+  keys._onKey(new KeyboardEvent('keydown',{code:'Numpad1'}));
+  check(keys.getInput(1).emote&&!keys.getInput(0).emote,'P2 emote binding leaked to P1');
+  keys.reset();check(!keys.getInput(1).emote,'Blur reset left emote held');
+  Object.values(state.fighters).forEach(f=>f.emoteFrames=0);
   const survivalGrid=document.createElement('div');
   survivalGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(survivalGrid);
   for(const [count,phase] of [[1,'playing'],[8,'playing'],[2,'intermission'],[8,'ended']]){
@@ -76,11 +139,33 @@ try {
   const bounds=doc.querySelector('.panel').getBoundingClientRect();check(bounds.top>=0&&bounds.bottom<=722,'Mode menu overflows viewport');
   card.click();await wait(()=>frame.contentWindow.__game?.state.modeId==='survival');
   check(Object.keys(frame.contentWindow.__game.state.fighters).length===2,'Local co-op does not start with two humans');
-  frame.contentWindow.__game.stop();frame.remove();
+  frame.contentWindow.__game.stop();
+  const lobbyUI=await frame.contentWindow.eval("import('/js/ui.js')");
+  const lobbyPlayers=PLAYER_COLORS.map((c,i)=>({id:'p'+i,name:'Player '+(i+1),colorId:c.id,ready:i%2===0}));
+  let pickedColor, pickedSettings;
+  const lobbyArgs={players:lobbyPlayers,hostId:'p0',yourId:'p0',modeId:'saber',
+    settings:{roundWins:10,teams:'always',map:SABER_MAPS[0].id},onReady(){},onStart(){},onModeChange(){},
+    onColorChange(id){pickedColor=id},onSettingsChange(value){pickedSettings=value}};
+  lobbyUI.showLobby({...lobbyArgs,players:lobbyPlayers.slice(0,2)});
+  check(doc.querySelectorAll('.color-group').length===2,'Missing side groups');
+  check(doc.querySelector('.color-group legend').textContent.includes('Light Side'),'Missing Light Side heading');
+  const green=doc.querySelector('[aria-label="Green, Light Side"]');green.click();
+  check(pickedColor==='green','Color selection does not send selected ID');
+  check(doc.querySelector('[aria-label^="Red, Dark Side"]').disabled,'Taken color not disabled');
+  const target=doc.querySelector('[aria-label="Match length"]');target.value='5';target.dispatchEvent(new Event('change'));
+  check(pickedSettings.roundWins===5&&pickedSettings.teams==='always','Host settings lost fields');
+  lobbyUI.showLobby({...lobbyArgs,yourId:'p1'});
+  check(Array.from(doc.querySelectorAll('.setting-row select')).every(s=>s.disabled),'Guest can edit host settings');
+  lobbyUI.showLobby(lobbyArgs);
+  frame.style.width='390px';
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  check(doc.querySelector('.panel').getBoundingClientRect().width<=390,'Lobby overflows narrow screen');
+  frame.style.width='1280px';
+  // Keep the full eight-player lobby in the visual preview.
   const NativeContext=window.AudioContext;
   window.AudioContext=class extends OfflineAudioContext {constructor(){super(1,44100,44100)}resume(){return Promise.resolve()}};
   const cues=[{type:'saberBlock',parry:false},{type:'saberBlock',parry:true},{type:'saberClash'},
-    {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberThrow'},{type:'saberCatch'},
+    {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberSwing'},{type:'saberThrow'},{type:'saberCatch'},
     {type:'saberSwing',weaponId:'katana'},{type:'saberClash',weaponId:'katana'},
     {type:'saberBlock',weaponId:'katana',parry:false}];
   const samples=[];

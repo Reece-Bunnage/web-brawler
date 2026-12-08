@@ -24,7 +24,7 @@ import {
 // Pose comes from the prediction; identity/HUD stays authoritative.
 // swingFrames is pose too: your saber swing animates the instant you press.
 const PREDICTED_FIELDS = ['x', 'y', 'vx', 'vy', 'facing', 'aimX', 'aimY', 'onGround', 'dashFrames', 'swingFrames',
-  'blocking', 'weaponId', 'flip'];
+  'blocking', 'weaponId', 'flip', 'emoteFrames'];
 
 export class Predictor {
   constructor(selfId) {

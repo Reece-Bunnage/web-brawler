@@ -1,5 +1,22 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
+.lobby-panel { width: min(720px, calc(100vw - 24px)); }
+.lobby-settings, .color-picker { width: 100%; }
+.lobby-settings h2, .color-picker h2 { font-size: 17px; margin-bottom: 10px; }
+.setting-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; font-size: 14px; }
+.setting-row select { max-width: 65%; }
+.color-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
+.color-group { border: 1px solid #424a67; border-radius: 8px; padding: 10px; min-width: 0; }
+.color-group legend { font-size: 14px; font-weight: 700; padding: 0 5px; }
+.color-options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.color-option { font: inherit; font-size: 12px; color: #e8e8ec; background: #202536; border: 2px solid transparent; border-radius: 6px; padding: 7px 3px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.color-option[aria-pressed="true"] { border-color: var(--swatch); background: #303850; }
+.color-option:disabled { opacity: .45; cursor: default; }
+.color-option:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.color-option small { font-size: 10px; }
+.color-swatch { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--swatch); color: #10131b; font-weight: bold; }
+@media (max-width: 480px) { .lobby-panel { padding: 20px 14px; } .color-groups { gap: 6px; } .setting-row { flex-wrap: wrap; } .setting-row select { max-width: 100%; } }
+
 body {
   background: #14151a;
   color: #e8e8ec;

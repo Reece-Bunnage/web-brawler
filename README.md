@@ -65,11 +65,12 @@ together, opening routes underneath. **Crystal Mine** has glowing solid
 barriers: slash one to open a shortcut. It regrows after eight seconds, waiting
 if a fighter is still in the way. Each map explains its mechanic at countdown.
 
-With an even number of players (4, 6 or 8), about a third of Saber Duel rounds
-become a **Team Duel**: everyone is split at random into the Light side (blue
-and green blades, spawning left) and the Dark side (red blades, spawning
-right). Blades pass through allies, and the last side standing wins the round
-for every member. Each round's final kill plays back in slow motion.
+In online mixed matches with 4+ players and both sides represented, about a
+third of Saber Duel rounds become a **Team Duel**. Your lobby color determines
+your side: Light spawns left and Dark spawns right. The host can also choose
+team-only or free-for-all matches. Blades pass through allies, and the last
+side standing wins the round for every member. Each round's final kill plays
+back in slow motion. Local play keeps its automatic team assignment rules.
 
 Sabers can also **block**: hold right-click (online) and any swing, punch or
 thrown saber coming from the side you face is stopped, without knockback. Blocking in the first 200 ms of guard
@@ -141,6 +142,18 @@ share the address with people you trust, and stop the server when you're done.
 
 ## Modes
 
+In the online lobby, choose a unique fighter/saber color under **Light Side**
+or **Dark Side**. Saber team rounds use that chosen side rather than assigning
+teams at random. Player counts beside each heading help you balance the sides;
+uneven teams are allowed. Colors stay selected for rematches.
+
+For Saber Duel, the host can select **first to 5 or 10**, **mixed rounds**,
+**free-for-all only**, or **Light vs Dark every round**, and **rotating arenas**
+or a fixed saber arena. Mixed rounds can become team rounds with 4+ players
+when both sides are represented. Team-only matches require someone on each
+side. Changing settings or colors clears ready checks so everyone can review
+the choices before starting.
+
 - **Local** — two players share one keyboard in one browser. No network
   involved at all (the sim runs in the page), so it's also the quickest way to
   try the game.
@@ -175,6 +188,7 @@ predicted, so movement feels instant even though the server is authoritative.
   else fires per click/press.
 - Touching a gun picks it up (and swaps out the one you had).
 - F1 toggles the debug overlay.
+- Hold **1** while standing still for a looping crouch-and-stand emote (local P2: **NumPad 1**). Release to stop. Movement and combat cancel it; online players can see it too.
 
 ## The arsenal
 

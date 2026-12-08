@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createInitialState, stepGame, predictFighterStep, EMPTY_INPUT } from '../shared/simulation.js';
 import { WEAPONS, WEAPON_IDS } from '../shared/weapons.js';
 import {
-  DT, MAX_HP, MOVE_SPEED, AIR_JUMPS, GRAVITY, FIGHTER_HURTBOX,
+  DT, MAX_HP, MOVE_SPEED, AIR_JUMPS, GRAVITY, FIGHTER_HURTBOX, EMOTE_FRAMES,
   COUNTDOWN_FRAMES, ROUND_END_LINGER, ROUND_WINS_TARGET,
   WEAPON_SPAWN_INTERVAL, PUNCH_DAMAGE,
   DASH_FRAMES, DASH_COOLDOWN, AIR_DASHES, WALL_SLIDE_SPEED,
@@ -1590,6 +1590,45 @@ test('saber feedback: snapshots retain the feed and awards after events are drai
 });
 
 // --- Runner -----------------------------------------------------------------
+test('emote: holding loops beyond one second and releasing stops immediately', () => {
+  let s = run(newState(), 90);
+  s = stepGame(s, { p1: input({ emote: true }) }, DT);
+  assert.equal(s.fighters.p1.emoteFrames, EMOTE_FRAMES);
+  for (let i = 0; i < EMOTE_FRAMES * 3 + 5; i++) {
+    const predicted = structuredClone(s.fighters.p1);
+    predictFighterStep(predicted, input({ emote: true }), s.levelIndex, s.modeId, s.arena);
+    s = stepGame(s, { p1: input({ emote: true }) }, DT);
+    assert.ok(s.fighters.p1.emoteFrames > 0, 'Emote stopped while held');
+    assert.equal(predicted.emoteFrames, s.fighters.p1.emoteFrames, 'Loop boundary prediction');
+  }
+  s = stepGame(s, { p1: input() }, DT);
+  assert.equal(s.fighters.p1.emoteFrames, 0);
+  s = stepGame(s, { p1: input({ emote: true }) }, DT);
+  assert.equal(s.fighters.p1.emoteFrames, EMOTE_FRAMES);
+});
+
+test('emote: controls cancel immediately and prediction matches the server', () => {
+  for (const action of ['left', 'right', 'jump', 'shoot', 'dash', 'throw', 'block']) {
+    let s = run(newState(), 90);
+    s = stepGame(s, { p1: input({ emote: true }) }, DT);
+    const predicted = structuredClone(s.fighters.p1);
+    const controls = input({ emote: true, [action]: true });
+    predictFighterStep(predicted, controls, s.levelIndex, s.modeId, s.arena);
+    s = stepGame(s, { p1: controls }, DT);
+    assert.equal(s.fighters.p1.emoteFrames, 0, action);
+    assert.equal(predicted.emoteFrames, 0, 'predicted ' + action);
+  }
+});
+
+test('emote: online input is accepted and animation state is broadcast', () => {
+  const room = { sendTo() {}, broadcast(msg) { this.last = msg; } };
+  const game = new GameServer(room, [{ id: 'p1' }, { id: 'p2' }], 'classic');
+  game.state = run(newState(), 90);
+  game.receiveInput('p1', 0, { ...EMPTY_INPUT, emote: true });
+  game.state = stepGame(game.state, game.inputs, DT);
+  game.broadcastSnapshot();
+  assert.equal(room.last.fighters.find(f => f.id === 'p1').emoteFrames, EMOTE_FRAMES);
+});
 
 let failed = 0;
 for (const { name, fn } of tests) {

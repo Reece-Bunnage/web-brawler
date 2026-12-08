@@ -5,6 +5,7 @@ import { MSG, decode, encode, welcome, lobbyState, errorMsg } from '../shared/pr
 import { MODE_IDS, getMode } from '../shared/modes.js';
 import { GameServer } from './gameServer.js';
 import { MAX_PLAYERS } from '../shared/constants.js';
+import { PLAYER_COLORS, colorFor, normalizeSettings } from '../shared/lobby.js';
 
 export class Room {
   constructor({ version = null } = {}) {
@@ -14,6 +15,7 @@ export class Room {
     this.hostId = null;
     this.nextPlayerNum = 1;
     this.modeId = 'classic';    // host-selected game mode for the next match
+    this.settings = normalizeSettings();
     this.game = null;           // GameServer while a match is running
   }
 
@@ -45,6 +47,25 @@ export class Room {
       case MSG.SET_MODE:
         if (player.id === this.hostId && !this.game && MODE_IDS.includes(msg.modeId)) {
           this.modeId = msg.modeId;
+          for (const p of this.players.values()) p.ready = false;
+          this.broadcastLobby();
+        }
+        break;
+      case MSG.SET_SETTINGS:
+        if (player.id === this.hostId && !this.game && this.modeId === 'saber') {
+          this.settings = normalizeSettings({ ...this.settings, ...msg.settings });
+          for (const p of this.players.values()) p.ready = false;
+          this.broadcastLobby();
+        }
+        break;
+      case MSG.SELECT_COLOR:
+        if (!this.game && colorFor(msg.colorId)) {
+          if ([...this.players.values()].some(p => p.id !== player.id && p.colorId === msg.colorId)) {
+            this.sendTo(player.id, errorMsg('That color is already taken.'));
+            break;
+          }
+          player.colorId = msg.colorId;
+          for (const p of this.players.values()) p.ready = false;
           this.broadcastLobby();
         }
         break;
@@ -72,7 +93,8 @@ export class Room {
 
     const id = `player${this.nextPlayerNum++}`;
     const name = String(msg.name || '').slice(0, 16).trim() || id;
-    this.players.set(id, { id, name, ready: false, socket });
+    const colorId = PLAYER_COLORS.find(c => ![...this.players.values()].some(p => p.colorId === c.id)).id;
+    this.players.set(id, { id, name, colorId, ready: false, socket });
     this.bySocket.set(socket, id);
     if (!this.hostId) this.hostId = id; // first joiner hosts
 
@@ -94,10 +116,16 @@ export class Room {
       return;
     }
 
+    if (this.modeId === 'saber' && this.settings.teams === 'always'
+      && new Set(players.map(p => colorFor(p.colorId).side)).size < 2) {
+      this.sendTo(player.id, errorMsg('Team matches need at least one player on each side. Choose colors from both sides.'));
+      return;
+    }
     this.game = new GameServer(this, players.map((p) => ({
       id: p.id,
       name: p.name,
-    })), this.modeId);
+      colorId: p.colorId,
+    })), this.modeId, this.settings);
     this.game.start();
     console.log(`[room] ${this.modeId} match started with ${players.length} players`);
   }
@@ -135,8 +163,9 @@ export class Room {
       id: p.id,
       name: p.name,
       ready: p.ready,
+      colorId: p.colorId,
     }));
-    this.broadcast(lobbyState(players, this.hostId, this.modeId));
+    this.broadcast(lobbyState(players, this.hostId, this.modeId, this.settings));
   }
 
   sendTo(playerId, msg) {

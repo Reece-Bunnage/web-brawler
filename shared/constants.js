@@ -6,6 +6,7 @@ export const TICK_RATE = 60;              // sim steps per second
 // room — trivial for LAN. WAN play would want delta compression before this.
 export const SNAPSHOT_RATE = 60;          // server broadcasts per second
 export const DT = 1 / TICK_RATE;
+export const EMOTE_FRAMES = 72;           // three crouch-and-stand cycles
 
 // Online interpolation: the client renders this far in the past, adapting to
 // measured snapshot arrival jitter (delay = GAP_MULT × p90 gap, clamped).

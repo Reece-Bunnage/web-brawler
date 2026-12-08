@@ -209,9 +209,12 @@ export class AudioManager {
   }
 
   _saberSwing() {
-    // Rising whoosh with a faint harmonic hum under it.
-    this._noise({ duration: 0.14, type: 'bandpass', freq: 320, freqEnd: 1300, q: 2.5, gain: 0.3 });
-    this._tone({ freq: 110, freqEnd: 170, type: 'sawtooth', decay: 0.12, gain: 0.1 });
+    // Electric Doppler sweep: bass buzz, rising edge, then a falling tail.
+    // Each swing gets its own cue, including simultaneous multiplayer swings.
+    const pitch = 0.94 + Math.random() * 0.12;
+    this._noise({ duration: 0.2, type: 'bandpass', freq: 400, freqEnd: 2200, q: 2, gain: 0.32 });
+    this._tone({ freq: 85 * pitch, freqEnd: 240 * pitch, type: 'sawtooth', attack: 0.025, decay: 0.13, gain: 0.17 });
+    this._tone({ freq: 360 * pitch, freqEnd: 95 * pitch, type: 'triangle', decay: 0.2, gain: 0.15, t: 0.055 });
   }
 
   _steelSwing() {
@@ -261,9 +264,15 @@ export class AudioManager {
   }
 
   _saberThrow() {
-    if (!this._throttle('saberThrow', 0.05)) return;
-    this._noise({ duration: 0.22, type: 'bandpass', freq: 450, freqEnd: 1900, q: 3, gain: 0.22 });
-    this._tone({ freq: 130, freqEnd: 310, type: 'sawtooth', decay: 0.2, gain: 0.09 });
+    // A launch sweep followed by three rotor pulses makes throws distinct
+    // from melee. Finite voices avoid a stuck loop after a round or disconnect.
+    this._noise({ duration: 0.24, type: 'bandpass', freq: 350, freqEnd: 2400, q: 2, gain: 0.3 });
+    this._tone({ freq: 90, freqEnd: 380, type: 'sawtooth', decay: 0.24, gain: 0.18 });
+    for (let i = 0; i < 3; i++) {
+      const t = 0.12 + i * 0.12;
+      this._noise({ duration: 0.11, type: 'bandpass', freq: 1600 - i * 200, freqEnd: 420, q: 3, gain: 0.18 - i * 0.025, t });
+      this._tone({ freq: 230 - i * 25, freqEnd: 100, type: 'triangle', decay: 0.1, gain: 0.12, t });
+    }
   }
 
   _saberCatch() {

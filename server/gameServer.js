@@ -20,12 +20,12 @@ const MAX_ACCUMULATED_MS = 250;
 export const INPUT_STALE_MS = 150;
 
 export class GameServer {
-  constructor(room, playerConfigs, modeId = 'classic') {
+  constructor(room, playerConfigs, modeId = 'classic', settings = {}) {
     this.room = room;
     // Clock-seeded so every match gets a fresh level rotation and drop
     // pattern; GAME_SEED pins it for integration tests.
     const seed = process.env.GAME_SEED ? Number(process.env.GAME_SEED) : (Date.now() >>> 0);
-    this.state = createInitialState(playerConfigs, seed, null, modeId);
+    this.state = createInitialState(playerConfigs, seed, null, modeId, settings);
     this.inputs = {};   // playerId → latest input object (persists across ticks §11)
     this.lastSeq = {};  // playerId → highest seq seen (stale/out-of-order dropped)
     this.lastInputAt = {}; // playerId → performance.now() of their latest input
@@ -139,6 +139,8 @@ export class GameServer {
       id: f.id,
       name: f.name,
       color: f.color,
+      colorId: f.colorId,
+      preferredSide: f.preferredSide,
       x: r1(f.x),
       y: r1(f.y),
       vx: r1(f.vx),
@@ -165,6 +167,7 @@ export class GameServer {
       weaponId: f.weaponId,
       chargeFrames: f.chargeFrames,
       swingFrames: f.swingFrames,
+      emoteFrames: f.emoteFrames,
       blocking: f.blocking,
       blockFrames: f.blockFrames,
       blockCooldown: f.blockCooldown,
@@ -206,6 +209,7 @@ export class GameServer {
       countdownTimer: this.state.countdownTimer,
       roundNumber: this.state.roundNumber,
       levelIndex: this.state.levelIndex,
+      settings: this.state.settings,
       arena: this.state.arena,
       survival: this.state.survival,
       killFeed: this.state.killFeed,

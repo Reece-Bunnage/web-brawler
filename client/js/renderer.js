@@ -8,7 +8,7 @@ import {
   ROUND_WINS_TARGET, TICK_RATE, FINAL_KILL_SLOWMO_FRAMES,
   BRIDGE_LOAD_FRAMES, BRIDGE_REBUILD_FRAMES,
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, KILL_FEED_FRAMES,
-  SURVIVAL,
+  SURVIVAL, EMOTE_FRAMES,
 } from '/shared/constants.js';
 import { WEAPONS } from '/shared/weapons.js';
 import { worldSize } from '/shared/levels.js';
@@ -36,6 +36,8 @@ const SHAKE_DECAY = 0.82;     // per-frame falloff
 const RAGDOLL_GRAVITY = 0.7;
 const RAGDOLL_FRICTION = 0.86;
 const RAGDOLL_LIFE = 150;     // frames before a corpse fades out
+const SABER_DEATH = { burstLife: 26, radius: 86, sparks: 16, trailFrames: 28,
+  launch: 5, lift: 6, bounce: 0.38 };
 
 // Final-kill slow motion (modes with finalKillSlowmo): the round-ending kill
 // is held on screen while corpses and particles drift at SLOWMO_SCALE speed and
@@ -184,17 +186,20 @@ export class Renderer {
   }
 
   spawnRagdoll(ev) {
+    const energized = ev.cause === 'saber' || ev.cause === 'saberThrow';
+    const dir = Math.sign(ev.vx || 1);
     this.ragdolls.set(ev.id, {
       id: ev.id,
       color: ev.color ?? '#c9ccd6',
       x: ev.x,
       y: ev.y,
-      vx: (ev.vx ?? 0) * 1.1 + (Math.random() - 0.5) * 2,
-      vy: (ev.vy ?? 0) - 3,
+      vx: (ev.vx ?? 0) * 1.1 + (energized ? dir * SABER_DEATH.launch : (Math.random() - 0.5) * 2),
+      vy: (ev.vy ?? 0) - (energized ? SABER_DEATH.lift : 3),
       angle: 0,
       angVel: ((ev.vx ?? 0) * 0.02) + (Math.random() - 0.5) * 0.3,
       age: 0,
       settled: false,
+      energized, bounced: false, trail: [],
     });
   }
 
@@ -226,14 +231,22 @@ export class Renderer {
           this.slowmo = { frames: SLOWMO_FRAMES, x: this._lastDeath.x, y: this._lastDeath.y, state: null };
         }
         break;
-      case 'death':
+      case 'death': {
         this._lastDeath = { x: ev.x, y: ev.y, at: performance.now() };
-        this.effects.push({ type: 'splat', x: ev.x, y: ev.y, age: 0, life: 40 });
-        this.spawnBlood(ev.x, ev.y, 12);
+        const saber = ev.cause === 'saber' || ev.cause === 'saberThrow';
+        if (saber) {
+          this.effects.push({ type: 'saberDeath', x: ev.x, y: ev.y,
+            color: this._bladeColors.get(ev.attackerId) ?? this._fighterColors.get(ev.attackerId) ?? '#91eeff',
+            age: 0, life: SABER_DEATH.burstLife });
+        } else {
+          this.effects.push({ type: 'splat', x: ev.x, y: ev.y, age: 0, life: 40 });
+          this.spawnBlood(ev.x, ev.y, 12);
+        }
         this.spawnRagdoll(ev);
-        this.addShake(14);
-        this.triggerHitStop(4);
+        this.addShake(saber ? 18 : 14);
+        this.triggerHitStop(saber ? 6 : 4);
         break;
+      }
       case 'dash':
         this.effects.push({ type: 'dashTrail', x: ev.x, y: ev.y, dir: ev.dir, age: 0, life: 12 });
         break;
@@ -391,7 +404,7 @@ export class Renderer {
     for (const f of Object.values(state.fighters)) {
       const side = TEAM_COLORS[f.team];
       if (!side) continue;
-      this._bladeColors.set(f.id, side.blades[count[f.team]++ % side.blades.length]);
+      this._bladeColors.set(f.id, f.colorId ? f.color : side.blades[count[f.team]++ % side.blades.length]);
     }
   }
 
@@ -851,66 +864,92 @@ export class Renderer {
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
 
-    // Legs swing with horizontal speed; planted when still.
-    const speed = Math.min(1, Math.abs(f.vx ?? 0) / 5);
-    const phase = Math.sin(tick * 0.35) * speed;
-    for (const side of [-1, 1]) {
-      const footX = side * (6 + 8 * phase);
-      if (!flip) {
-        line(ctx, 0, HIP_Y, footX, FOOT_Y);
-        continue;
+    if ((f.emoteFrames ?? 0) > 0 && onGround && !f.flinchFrames && !f.swingFrames && !f.blocking) {
+      // Repeated squats: the head and shoulders drop straight down while
+      // the knees bend outward and both feet stay planted.
+      // Drive motion from the advancing game clock, not the remaining emote
+      // timer: prediction rebases can restart that timer at its first pose.
+      const progress = (tick % EMOTE_FRAMES) / EMOTE_FRAMES;
+      const crouch = (1 - Math.cos(progress * Math.PI * 6)) / 2;
+      const shoulderY = NECK_Y + crouch * 28;
+      const hipY = HIP_Y + crouch * 12;
+      for (const side of [-1, 1]) {
+        const footX = side * 10;
+        const kneeX = side * (6 + crouch * 14);
+        const kneeY = FOOT_Y - 9 + crouch * 4;
+        line(ctx, 0, hipY, kneeX, kneeY);
+        line(ctx, kneeX, kneeY, footX, FOOT_Y);
+        line(ctx, 0, shoulderY, side * 13, shoulderY + 10);
+        line(ctx, side * 13, shoulderY + 10, side * 8, hipY - 2);
       }
-      const kneeX = footX * 0.5 * (1 - tuck) + flip.dir * (13 + side * 4) * tuck;
-      const kneeY = (HIP_Y + FOOT_Y) / 2 - (16 + side * 3) * tuck;
-      line(ctx, 0, HIP_Y, kneeX, kneeY);
-      line(ctx, kneeX, kneeY, footX * (1 - tuck) - flip.dir * 3 * tuck, FOOT_Y - (12 + side * 3) * tuck);
-    }
-
-    // Torso.
-    line(ctx, 0, NECK_Y, 0, HIP_Y);
-
-    // Head (filled, with a face dot so facing reads even unarmed).
-    const headY = NECK_Y - HEAD_R + 1;
-    ctx.beginPath();
-    ctx.arc(0, headY - HEAD_R + 4, HEAD_R, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#14151a';
-    ctx.beginPath();
-    ctx.arc(f.facing * 4, headY - HEAD_R + 2, 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = f.color;
-
-    if (f.isNpc) {
-      // Masks, scarf and helmet distinguish roles beyond enemy colors.
-      ctx.fillStyle = '#222432';ctx.fillRect(-8, -29, 16, 5);
-      ctx.fillStyle = '#ffffff';ctx.fillRect(f.facing * 3, -28, 3, 2);
-      ctx.fillStyle = f.color;
-      if (f.npcType === 'flanker') {
-        ctx.beginPath();ctx.moveTo(-f.facing * 6, -16);ctx.lineTo(-f.facing * 23, -8);ctx.lineTo(-f.facing * 8, -10);ctx.fill();
-      }
-      if (f.npcType === 'guard' || f.npcType === 'elite') {
-        ctx.fillRect(-11, -37, 22, 6);ctx.fillRect(-12, -32, 4, 16);ctx.fillRect(8, -32, 4, 16);
-      }
-    }
-    // Arms + weapon along the aim direction.
-    const angle = Math.atan2(f.aimY ?? 0, f.aimX ?? f.facing);
-    if (f.weaponId) {
-      // Keep active attacks and guards aligned with their world-space aim.
-      if (flip && (f.swingFrames || f.blocking)) {
-        ctx.save();
-        ctx.translate(0, NECK_Y);
-        ctx.scale(1, 1 / (1 - 0.24 * tuck));
-        ctx.rotate(-rotation);
-        ctx.translate(0, -NECK_Y);
-        this.drawArmsWithGun(f, angle);
-        ctx.restore();
-      } else {
-        this.drawArmsWithGun(f, angle);
-      }
+      line(ctx, 0, shoulderY, 0, hipY);
+      ctx.beginPath();
+      ctx.arc(0, -26 + crouch * 28, HEAD_R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#14151a';
+      ctx.beginPath();ctx.arc(f.facing * 4, -28 + crouch * 28, 2, 0, Math.PI * 2);ctx.fill();
     } else {
-      // Unarmed: one arm forward, one relaxed.
-      line(ctx, 0, NECK_Y, Math.cos(angle) * 16, NECK_Y + Math.sin(angle) * 16);
-      line(ctx, 0, NECK_Y, -f.facing * 8, NECK_Y + 14);
+      // Legs swing with horizontal speed; planted when still.
+      const speed = Math.min(1, Math.abs(f.vx ?? 0) / 5);
+      const phase = Math.sin(tick * 0.35) * speed;
+      for (const side of [-1, 1]) {
+        const footX = side * (6 + 8 * phase);
+        if (!flip) {
+          line(ctx, 0, HIP_Y, footX, FOOT_Y);
+          continue;
+        }
+        const kneeX = footX * 0.5 * (1 - tuck) + flip.dir * (13 + side * 4) * tuck;
+        const kneeY = (HIP_Y + FOOT_Y) / 2 - (16 + side * 3) * tuck;
+        line(ctx, 0, HIP_Y, kneeX, kneeY);
+        line(ctx, kneeX, kneeY, footX * (1 - tuck) - flip.dir * 3 * tuck, FOOT_Y - (12 + side * 3) * tuck);
+      }
+
+      // Torso.
+      line(ctx, 0, NECK_Y, 0, HIP_Y);
+
+      // Head (filled, with a face dot so facing reads even unarmed).
+      const headY = NECK_Y - HEAD_R + 1;
+      ctx.beginPath();
+      ctx.arc(0, headY - HEAD_R + 4, HEAD_R, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#14151a';
+      ctx.beginPath();
+      ctx.arc(f.facing * 4, headY - HEAD_R + 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = f.color;
+
+      if (f.isNpc) {
+        // Masks, scarf and helmet distinguish roles beyond enemy colors.
+        ctx.fillStyle = '#222432';ctx.fillRect(-8, -29, 16, 5);
+        ctx.fillStyle = '#ffffff';ctx.fillRect(f.facing * 3, -28, 3, 2);
+        ctx.fillStyle = f.color;
+        if (f.npcType === 'flanker') {
+          ctx.beginPath();ctx.moveTo(-f.facing * 6, -16);ctx.lineTo(-f.facing * 23, -8);ctx.lineTo(-f.facing * 8, -10);ctx.fill();
+        }
+        if (f.npcType === 'guard' || f.npcType === 'elite') {
+          ctx.fillRect(-11, -37, 22, 6);ctx.fillRect(-12, -32, 4, 16);ctx.fillRect(8, -32, 4, 16);
+        }
+      }
+      // Arms + weapon along the aim direction.
+      const angle = Math.atan2(f.aimY ?? 0, f.aimX ?? f.facing);
+      if (f.weaponId) {
+        // Keep active attacks and guards aligned with their world-space aim.
+        if (flip && (f.swingFrames || f.blocking)) {
+          ctx.save();
+          ctx.translate(0, NECK_Y);
+          ctx.scale(1, 1 / (1 - 0.24 * tuck));
+          ctx.rotate(-rotation);
+          ctx.translate(0, -NECK_Y);
+          this.drawArmsWithGun(f, angle);
+          ctx.restore();
+        } else {
+          this.drawArmsWithGun(f, angle);
+        }
+      } else {
+        // Unarmed: one arm forward, one relaxed.
+        line(ctx, 0, NECK_Y, Math.cos(angle) * 16, NECK_Y + Math.sin(angle) * 16);
+        line(ctx, 0, NECK_Y, -f.facing * 8, NECK_Y + 14);
+      }
     }
 
     ctx.restore();
@@ -1120,6 +1159,10 @@ export class Renderer {
       if (r.age > RAGDOLL_LIFE) { this.ragdolls.delete(id); continue; }
 
       if (!r.settled) {
+        if (r.energized && r.age < SABER_DEATH.trailFrames) {
+          r.trail.push({ x: r.x, y: r.y, angle: r.angle });
+          if (r.trail.length > 6) r.trail.shift();
+        } else r.trail.shift();
         r.vy = Math.min(r.vy + RAGDOLL_GRAVITY * ts, 18);
         r.x += r.vx * ts;
         r.y += r.vy * ts;
@@ -1128,9 +1171,13 @@ export class Renderer {
         // Rest on the first solid whose top the corpse crosses while falling.
         const foot = r.y + 24;
         for (const s of level.solids) {
-          if (r.x > s.x && r.x < s.x + s.w && foot >= s.y && foot - r.vy <= s.y + 2 && r.vy >= 0) {
+          if (r.x > s.x && r.x < s.x + s.w && foot >= s.y && foot - r.vy * ts <= s.y + 2 && r.vy >= 0) {
             r.y = s.y - 24;
-            r.vy = 0;
+            if (r.energized && !r.bounced && r.vy > 3) {
+              r.vy *= -SABER_DEATH.bounce;
+              r.bounced = true;
+              this.effects.push({ type: 'dust', x: r.x, y: s.y - 12, dir: Math.sign(r.vx), age: 0, life: 14 });
+            } else r.vy = 0;
             r.vx *= RAGDOLL_FRICTION;
             r.angVel *= 0.5;
             if (Math.abs(r.vx) < 0.2) { r.vx = 0; r.settled = true; r.angle = Math.PI / 2 * Math.sign(r.angle || 1); }
@@ -1139,6 +1186,9 @@ export class Renderer {
         }
       }
 
+      for (let i = 0; i < r.trail.length; i++) {
+        this.drawRagdoll({ ...r, ...r.trail[i], opacity: (i + 1) / r.trail.length * 0.18, ghost: true });
+      }
       this.drawRagdoll(r);
     }
   }
@@ -1147,7 +1197,11 @@ export class Renderer {
     const { ctx } = this;
     const fade = r.age > RAGDOLL_LIFE - 40 ? (RAGDOLL_LIFE - r.age) / 40 : 1;
     ctx.save();
-    ctx.globalAlpha = 0.85 * fade;
+    ctx.globalAlpha = (r.opacity ?? 0.85) * fade;
+    if (r.energized && r.age < SABER_DEATH.trailFrames) {
+      ctx.shadowColor = r.color;
+      ctx.shadowBlur = r.ghost ? 12 : 5;
+    }
     ctx.translate(r.x, r.y);
     ctx.rotate(r.angle);
     ctx.strokeStyle = r.color;
@@ -1293,6 +1347,28 @@ export class Renderer {
     for (const e of this.effects) {
       const t = e.age / e.life;
       switch (e.type) {
+        case 'saberDeath': {
+          ctx.save();
+          ctx.globalAlpha = (1 - t) ** 2;
+          ctx.strokeStyle = e.color;
+          ctx.shadowColor = e.color;
+          ctx.shadowBlur = 14;
+          ctx.lineWidth = 5 * (1 - t) + 1;
+          const radius = 8 + SABER_DEATH.radius * t;
+          ctx.beginPath();
+          ctx.ellipse(e.x, e.y, radius, radius * 0.48, -0.3, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          for (let i = 0; i < SABER_DEATH.sparks; i++) {
+            const a = i / SABER_DEATH.sparks * Math.PI * 2;
+            const d = radius * (i % 2 ? 1 : 0.7);
+            line(ctx, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d,
+              e.x + Math.cos(a) * (d + 16 * (1 - t)), e.y + Math.sin(a) * (d + 16 * (1 - t)));
+          }
+          ctx.restore();
+          break;
+        }
         case 'combatCue': {
           ctx.save();
           ctx.globalAlpha = 1 - t;
@@ -1495,11 +1571,11 @@ export class Renderer {
         ctx.font = 'bold 13px system-ui';
         ctx.fillText(`K ${f.kills ?? 0} · D ${f.deaths ?? 0}`, x + 20, y + 54);
       } else {
-        const pips = mode.ladder ? mode.ladder.length : ROUND_WINS_TARGET;
+        const pips = mode.ladder ? mode.ladder.length : state.modeId === 'saber' ? state.settings?.roundWins ?? ROUND_WINS_TARGET : ROUND_WINS_TARGET;
         const filled = mode.ladder ? f.ladderLevel ?? 0 : f.roundWins;
         for (let w = 0; w < pips; w++) {
           ctx.beginPath();
-          ctx.arc(x + 26 + w * pipGap, y + 50, 5, 0, Math.PI * 2);
+          ctx.arc(x + 26 + w * Math.min(pipGap, (slotW - 46) / Math.max(1, pips - 1)), y + 50, pips > 5 ? 3 : 5, 0, Math.PI * 2);
           if (w < filled) {
             ctx.fillStyle = f.color;
             ctx.fill();
@@ -1792,6 +1868,7 @@ export function interpolateSnapshots(a, b, t) {
     teamRound: b.teamRound,
     winnerId: b.winnerId,
     modeId: b.modeId,
+    settings: b.settings,
     matchTimer: b.matchTimer,
     bomb: b.bomb,
     tick: b.tick,
