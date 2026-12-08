@@ -603,7 +603,7 @@ function trySaberSwing(state, fighter, input, weapon) {
   fighter.fireCooldown = weapon.fireCooldown;
   fighter.swingFrames = weapon.swingFrames;
   state.events.push({
-    type: 'saberSwing', id: fighter.id, weaponId: weapon.id,
+    type: 'saberSwing', id: fighter.id, weaponId: weapon.id, doubleBlade: fighter.isMaster,
     x: fighter.x + fighter.aimX * weapon.range,
     y: fighter.y + fighter.aimY * weapon.range,
     aimX: fighter.aimX, aimY: fighter.aimY,

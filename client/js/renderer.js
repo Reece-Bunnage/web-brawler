@@ -273,6 +273,7 @@ export class Renderer {
         this.triggerHitStop(4);
         break;
       case 'saberSwing':
+        if (ev.doubleBlade) break; // Master trails follow the live hilt on both sides.
         this.effects.push({ type: 'slash', x: ev.x, y: ev.y, aimX: ev.aimX, aimY: ev.aimY, age: 0, life: 8 });
         break;
       case 'saberClash':
@@ -907,16 +908,8 @@ export class Renderer {
       // Torso.
       line(ctx, 0, NECK_Y, 0, HIP_Y);
 
-      // Head (filled, with a face dot so facing reads even unarmed).
-      const headY = NECK_Y - HEAD_R + 1;
-      ctx.beginPath();
-      ctx.arc(0, headY - HEAD_R + 4, HEAD_R, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#14151a';
-      ctx.beginPath();
-      ctx.arc(f.facing * 4, headY - HEAD_R + 2, 2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = f.color;
+      const staff = f.isMaster && f.weaponId === 'saber';
+      if (!staff) this.drawHead(f);
 
       if (f.isNpc) {
         // Masks, scarf and helmet distinguish roles beyond enemy colors.
@@ -950,6 +943,8 @@ export class Renderer {
         line(ctx, 0, NECK_Y, Math.cos(angle) * 16, NECK_Y + Math.sin(angle) * 16);
         line(ctx, 0, NECK_Y, -f.facing * 8, NECK_Y + 14);
       }
+      // Keep the face readable as the rear blade passes behind it.
+      if (staff) this.drawHead(f);
     }
 
     ctx.restore();
@@ -1045,36 +1040,82 @@ export class Renderer {
     ctx.textAlign = 'left';
   }
 
+  drawHead(f) {
+    const { ctx } = this;
+    // Head (filled, with a face dot so facing reads even unarmed).
+    const headY = NECK_Y - HEAD_R + 1;
+    ctx.beginPath();
+    ctx.arc(0, headY - HEAD_R + 4, HEAD_R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#14151a';
+    ctx.beginPath();
+    ctx.arc(f.facing * 4, headY - HEAD_R + 2, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = f.color;
+  }
+
+  drawMasterSaber(f, aim, color, duration) {
+    const { ctx } = this;
+    const face = f.facing || 1;
+    // A symmetric staff finishes a half-turn in the same pose it started in.
+    const t = f.swingFrames > 0 ? 1 - f.swingFrames / duration : 0;
+    const ease = t * t * (3 - 2 * t);
+    const reach = Math.sin(Math.PI * ease);
+    const tilt = Math.sin(aim);
+    const angle = f.blocking ? face * -1.43
+      : face * (-1.36 + tilt * 0.38 + Math.PI * ease);
+    const x = face * (18 + 4 * reach);
+    const y = NECK_Y + 8 + (f.blocking ? 0 : tilt * 10);
+    const grip = 4 * Math.cos(Math.PI * ease);
+    // Both arms end on the rotating grip. The hands exchange ends as it turns.
+    for (const side of [-1, 1]) {
+      const elbowX = face * (6 + side * 3);
+      const elbowY = NECK_Y + 10 + side * 3 + (y - NECK_Y - 8) * 0.5;
+      line(ctx, 0, NECK_Y, elbowX, elbowY);
+      line(ctx, elbowX, elbowY, x + side * grip * Math.cos(angle), y + side * grip * Math.sin(angle));
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    drawStaffTrails(ctx, color, face * reach * 0.84);
+    ctx.translate(-4, 0);
+    drawGunShape(ctx, 'saber', color, true);
+    ctx.restore();
+  }
+
   drawArmsWithGun(f, angle) {
     const { ctx } = this;
     const weapon = WEAPONS[f.weaponId];
     const hx = Math.cos(angle);
     const hy = Math.sin(angle);
-    // Both hands grip toward the gun.
-    line(ctx, 0, NECK_Y, hx * 14, NECK_Y + hy * 14 + 2);
-    line(ctx, 0, NECK_Y, hx * 18, NECK_Y + hy * 18);
-
-    // Melee blades sweep across the aim while a swing is active, and rest in
-    // a raised guard otherwise.
-    let weaponAngle = angle;
     const bladeColor = this._bladeColors.get(f.id) ?? f.color;
-    if (weapon.melee) {
-      if (f.blocking) {
-        weaponAngle = -Math.PI / 2 + 0.35 * (f.facing ?? 1); // guard: blade up, tipped forward
-      } else if ((f.swingFrames ?? 0) > 0) {
-        const p = 1 - f.swingFrames / weapon.swingFrames; // 0 → 1 over the swing
-        weaponAngle = angle + (-1.1 + 2.2 * p);
-      } else {
-        weaponAngle = angle - 0.5; // resting guard, blade up
-      }
-    }
+    if (f.isMaster && weapon.id === 'saber') {
+      this.drawMasterSaber(f, angle, bladeColor, weapon.swingFrames);
+    } else {
+      // Both hands grip toward the gun.
+      line(ctx, 0, NECK_Y, hx * 14, NECK_Y + hy * 14 + 2);
+      line(ctx, 0, NECK_Y, hx * 18, NECK_Y + hy * 18);
 
-    ctx.save();
-    ctx.translate(hx * 10, NECK_Y + hy * 10);
-    ctx.rotate(weaponAngle);
-    if (f.isMaster) ctx.translate(-4, 0);
-    drawGunShape(ctx, weapon.id, bladeColor, f.isMaster);
-    ctx.restore();
+      // Melee blades sweep across the aim while a swing is active, and rest in
+      // a raised guard otherwise.
+      let weaponAngle = angle;
+      if (weapon.melee) {
+        if (f.blocking) {
+          weaponAngle = -Math.PI / 2 + 0.35 * (f.facing ?? 1); // guard: blade up, tipped forward
+        } else if ((f.swingFrames ?? 0) > 0) {
+          const p = 1 - f.swingFrames / weapon.swingFrames; // 0 → 1 over the swing
+          weaponAngle = angle + (-1.1 + 2.2 * p);
+        } else {
+          weaponAngle = angle - 0.5; // resting guard, blade up
+        }
+      }
+
+      ctx.save();
+      ctx.translate(hx * 10, NECK_Y + hy * 10);
+      ctx.rotate(weaponAngle);
+      drawGunShape(ctx, weapon.id, bladeColor);
+      ctx.restore();
+    }
 
     // Raised guard: a glowing arc on the side the fighter faces.
     if (weapon.melee && f.blocking) {
@@ -1281,6 +1322,7 @@ export class Renderer {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.spin ?? 0);
+      if (p.doubleBlade) drawStaffTrails(ctx, color, 0.62);
       ctx.translate(p.doubleBlade ? -4 : -28, 0);
       drawGunShape(ctx, 'saber', color, p.doubleBlade);
       ctx.restore();
@@ -1853,7 +1895,12 @@ export function interpolateSnapshots(a, b, t) {
     const older = new Map(arrA.map((e) => [e[key], e]));
     return arrB.map((eb) => {
       const ea = older.get(eb[key]) ?? eb;
-      return { ...eb, x: ea.x + (eb.x - ea.x) * t, y: ea.y + (eb.y - ea.y) * t };
+      const result = { ...eb, x: ea.x + (eb.x - ea.x) * t, y: ea.y + (eb.y - ea.y) * t };
+      if (eb.doubleBlade) result.spin = ea.spin + (eb.spin - ea.spin) * t;
+      if (eb.isMaster && ea.swingFrames > eb.swingFrames && ea.swingFrames - eb.swingFrames === 1) {
+        result.swingFrames = ea.swingFrames - t;
+      }
+      return result;
     });
   };
   const fighters = {};
@@ -1890,6 +1937,21 @@ function line(ctx, x1, y1, x2, y2) {
   ctx.stroke();
 }
 
+function drawStaffTrails(ctx, color, sweep) {
+  if (Math.abs(sweep) < 0.01) return;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 4;
+  const alpha = ctx.globalAlpha;
+  for (let i = 1; i <= 5; i++) {
+    ctx.rotate(-sweep / 5);
+    ctx.globalAlpha = alpha * (6 - i) * 0.045;
+    for (const sign of [-1, 1]) line(ctx, sign * 10, 0, sign * (42 - i), 0);
+  }
+  ctx.restore();
+}
+
 function drawGunShape(ctx, weaponId, color = '#cdd3ea', doubleBlade = false) {
   switch (weaponId) {
     case 'katana': {
@@ -1904,6 +1966,12 @@ function drawGunShape(ctx, weaponId, color = '#cdd3ea', doubleBlade = false) {
       // Hilt + a glowing blade: colored halo around a white-hot core.
       ctx.fillStyle = '#9aa0b4';
       ctx.fillRect(-2, -2.5, 12, 5);
+      if (doubleBlade) {
+        ctx.fillStyle = '#263041';
+        ctx.fillRect(-1, -2, 10, 4);
+        ctx.fillStyle = '#d6e2f1';
+        for (const x of [-3, 8]) ctx.fillRect(x, -3, 3, 6);
+      }
       ctx.save();
       ctx.shadowColor = color;
       ctx.shadowBlur = 12;
