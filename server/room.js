@@ -5,7 +5,7 @@ import { MSG, decode, encode, welcome, lobbyState, errorMsg } from '../shared/pr
 import { MODE_IDS, getMode } from '../shared/modes.js';
 import { GameServer } from './gameServer.js';
 import { MAX_PLAYERS } from '../shared/constants.js';
-import { PLAYER_COLORS, colorFor, normalizeSettings } from '../shared/lobby.js';
+import { PLAYER_COLORS, canFormTeams, colorFor, normalizeSettings } from '../shared/lobby.js';
 
 export class Room {
   constructor({ version = null } = {}) {
@@ -117,8 +117,8 @@ export class Room {
     }
 
     if (this.modeId === 'saber' && this.settings.teams === 'always'
-      && new Set(players.map(p => colorFor(p.colorId).side)).size < 2) {
-      this.sendTo(player.id, errorMsg('Team matches need at least one player on each side. Choose colors from both sides.'));
+      && !canFormTeams(players)) {
+      this.sendTo(player.id, errorMsg('Team matches need at least one player on each side. Choose colors from both sides or use a random-side color.'));
       return;
     }
     this.game = new GameServer(this, players.map((p) => ({

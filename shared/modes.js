@@ -17,7 +17,7 @@
 //   bomb,             // (hot potato) { initialFuse, rearmFuse, passImmunity } in frames
 //   equip,            // weaponId everyone holds at round start (saber duel)
 //   levelTag,         // plays only levels with this tag (see levelPool in levels.js)
-//   teamEvent,        // { chance, minPlayers }: with an even headcount, a round
+//   teamEvent,        // { chance, minPlayers }: with enough players, a round
 //                     //   may split everyone into Light and Dark sides (no
 //                     //   friendly fire; last side standing wins the round)
 //   finalKillSlowmo,  // the client plays each round's final kill in slow motion
@@ -60,12 +60,12 @@ export const MODES = {
   },
   saber: {
     id: 'saber', name: 'Saber Duel',
-    description: 'One swing kills unless you clash or block (right mouse). Perfect blocks stagger. Five throws; kills refill them in matches with 3+ players. The host chooses solo, mixed, or team rounds. In online team rounds, your chosen color determines your side.',
+    description: 'One swing defeats a regular fighter unless they clash or block (right mouse). Perfect blocks stagger. Kills refill throws in matches with 3+ players. The host chooses solo, mixed, or team rounds. Odd team rounds give the smaller side a double-bladed Master with 200 HP and eight throws.',
     weaponSpawns: false, pickups: false, throwEnabled: false,
     respawn: false, rounds: true, winCondition: 'roundWins',
     equip: 'saber', // everyone starts each round holding this weapon
     levelTag: 'saber', // duels on its own sci-fi arenas
-    teamEvent: { chance: 0.35, minPlayers: 4 },
+    teamEvent: { chance: 0.35, minPlayers: 3 },
     finalKillSlowmo: true,
     saberThrow: true,
   },

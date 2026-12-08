@@ -50,11 +50,19 @@ assert.equal([...room.players.values()].at(-1).colorId, 'purple', 'departed colo
 
 assert.deepEqual(normalizeSettings({ roundWins: -1, teams: 'bad', map: '../server.js' }), { roundWins: 5, teams: 'mixed', map: 'random' });
 const configs = PLAYER_COLORS.map((c, i) => ({ id: 'p' + i, colorId: c.id }));
-for (const count of [2, 3, 5, 8]) {
+for (const count of [2, 3, 4, 5, 6, 7, 8]) {
   let s = createInitialState(configs.slice(0, count), 7, null, 'saber', { teams: 'always', roundWins: 10, map: SABER_MAPS[0].id });
   for (let round = 0; round < 3; round++) {
     assert.equal(s.teamRound, true);
-    for (const f of Object.values(s.fighters)) assert.equal(f.team, colorFor(f.colorId).side);
+    const fighters = Object.values(s.fighters);
+    const masters = fighters.filter(f => f.isMaster);
+    assert.equal(masters.length, count % 2);
+    for (const f of fighters) {
+      if (f.preferredSide !== 'random') assert.equal(f.team, colorFor(f.colorId).side);
+      if (f.isMaster) assert.ok(fighters.filter(g => g.team === f.team).length < count / 2);
+      assert.equal(f.hp, f.isMaster ? 200 : 100);
+      assert.equal(f.throwsLeft, f.isMaster ? 8 : 5);
+    }
     assert.equal(new Set(Object.values(s.fighters).map(f => f.x)).size, count, 'distinct team spawns');
     assert.equal(LEVELS[s.levelIndex].id, SABER_MAPS[0].id, 'fixed map survives round resets');
     s.phase = 'roundEnd';s.roundEndTimer = 1;s = stepGame(s, {}, DT);
@@ -64,9 +72,23 @@ for (const count of [2, 3, 5, 8]) {
   s.fighters.p0.roundWins = 10;s.phase = 'roundEnd';s.roundEndTimer = 1;
   s = stepGame(s, {}, DT);assert.equal(s.phase, 'ended');
 }
+const wild = ['purple', 'gold'].map(colorId => ({id: colorId, colorId}));
+const sides = new Set();
+let duel = createInitialState(wild, 15, null, 'saber', { teams: 'always' });
+for (let round = 0; round < 24; round++) {
+  assert.ok(duel.teamRound);
+  assert.notEqual(duel.fighters.gold.team, duel.fighters.purple.team);
+  sides.add(duel.fighters.gold.team);
+  duel.phase = 'roundEnd';
+  duel.roundEndTimer = 1;
+  duel = stepGame(duel, {}, DT);
+}
+assert.equal(sides.size, 2);
 const solo = createInitialState(configs, 7, null, 'saber', { teams: 'off' });assert.equal(solo.teamRound, false);
 for(let seed=1;seed<20;seed++) {
   const s = createInitialState(configs, seed, null, 'saber', { teams: 'mixed' });
-  if(s.teamRound) for(const f of Object.values(s.fighters)) assert.equal(f.team, colorFor(f.colorId).side);
+  if(s.teamRound) for(const f of Object.values(s.fighters)) {
+    if(f.preferredSide !== 'random') assert.equal(f.team, colorFor(f.colorId).side);
+  }
 }
 console.log('Lobby colors, permissions, settings, sides, snapshots, rematches, maps and win targets passed.');

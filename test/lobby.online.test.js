@@ -51,6 +51,7 @@ try {
     assert.equal(c.snap.teamRound,true);
     const bobView=c.snap.fighters.find(f=>f.id===bob.id);
     assert.equal(bobView.color,colorFor('purple').color);assert.equal(bobView.team,'dark');
+    assert.ok(bobView.isMaster);assert.equal(bobView.hp,200);assert.equal(bobView.throwsLeft,8);
     assert.ok(c.snap.fighters.filter(f=>f.id!==bob.id).every(f=>f.team==='light'));
   }
   console.log('Online lobby: all clients received chosen rules, fixed arena, unique colors and persistent sides.');

@@ -65,18 +65,19 @@ together, opening routes underneath. **Crystal Mine** has glowing solid
 barriers: slash one to open a shortcut. It regrows after eight seconds, waiting
 if a fighter is still in the way. Each map explains its mechanic at countdown.
 
-In online mixed matches with 4+ players and both sides represented, about a
-third of Saber Duel rounds become a **Team Duel**. Your lobby color determines
-your side: Light spawns left and Dark spawns right. The host can also choose
+In online mixed matches with 3+ players and both sides represented, about a
+third of Saber Duel rounds become a **Team Duel**. Yellow and Purple roll a side each team round. Other colors have fixed sides. Light spawns left and Dark spawns right. The host can also choose
 team-only or free-for-all matches. Blades pass through allies, and the last
 side standing wins the round for every member. Each round's final kill plays
-back in slow motion. Local play keeps its automatic team assignment rules.
+back in slow motion. On odd team rounds, one randomly chosen member of the smaller
+side becomes the **Master**. Both ends of their saber strike, they have 200 HP
+and eight throws, and credited kills refill all eight. The role resets next round.
 
 Sabers can also **block**: hold right-click (online) and any swing, punch or
 thrown saber coming from the side you face is stopped, without knockback. Blocking in the first 200 ms of guard
 staggers the attacker for 0.4 seconds. Hits from behind still land, you move slower behind
 your guard, and a block lasts at most 1.5 s before it needs a moment to
-recharge. **Throw** (Q) sends your saber out like a boomerang: it deals 50 damage once per opponent per throw (five throws per player per round, fully replenished on each credited kill in matches starting with 3+ players) and flies back to your hand, but you're empty-handed until
+recharge. **Throw** (Q) sends your saber out like a boomerang: it deals 50 damage once per opponent per throw (five throws normally or eight for the Master, fully replenished on each credited kill in matches starting with 3+ players) and flies back to your hand, but you're empty-handed until
 you catch it, and a guard (or a swinging blade) knocks it back.
 
 Saber combat has distinct sounds and callouts for blocks, perfect parries,
@@ -142,14 +143,12 @@ share the address with people you trust, and stop the server when you're done.
 
 ## Modes
 
-In the online lobby, choose a unique fighter/saber color under **Light Side**
-or **Dark Side**. Saber team rounds use that chosen side rather than assigning
-teams at random. Player counts beside each heading help you balance the sides;
+In the online lobby, choose a unique fighter/saber color under **Light Side**, **Dark Side**, or **Random Side**. Random colors keep their appearance and fill an empty side if needed. Player counts beside each heading help you balance the sides;
 uneven teams are allowed. Colors stay selected for rematches.
 
 For Saber Duel, the host can select **first to 5 or 10**, **mixed rounds**,
 **free-for-all only**, or **Light vs Dark every round**, and **rotating arenas**
-or a fixed saber arena. Mixed rounds can become team rounds with 4+ players
+or a fixed saber arena. Mixed rounds can become team rounds with 3+ players
 when both sides are represented. Team-only matches require someone on each
 side. Changing settings or colors clears ready checks so everyone can review
 the choices before starting.
@@ -199,7 +198,7 @@ predicted, so movement feels instant even though the server is authoritative.
 - **Grenades** — lobbed arc, detonates on impact.
 - **Sniper** — hold to charge (the laser sight gives you away), release for a
   near one-shot with a kick like a mule.
-- **Lightsaber** — Saber Duel mode only, never drops. One swing kills; if both
+- **Lightsaber** — Saber Duel mode only, never drops. One swing defeats a regular fighter, two defeat a Master. If both
   of you swing, the blades clash and nobody dies. Judge your reach, young LUKE.
 
 ## Development notes

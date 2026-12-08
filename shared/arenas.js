@@ -117,7 +117,7 @@ export function breakArenaCrystals(state) {
   for (const p of arenaLevel(state).arenaCrystals ?? []) {
     if (p.remaining) continue;
     const hit = Object.values(state.fighters).some((f) => f.alive && fresh.has(f.id)
-      && [0.5, 1].some((reach) => {
+      && (f.isMaster ? [0.5, 1, -0.5, -1] : [0.5, 1]).some((reach) => {
         const x = f.x + f.aimX * weapon.range * reach;
         const y = f.y + f.aimY * weapon.range * reach;
         const dx = x - Math.max(p.x, Math.min(x, p.x + p.w));

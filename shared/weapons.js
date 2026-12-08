@@ -71,7 +71,7 @@ export const WEAPONS = {
     // `melee` flag keeps it out of the sky-drop pool.
     melee: true,
     auto: false, fireCooldown: 24,
-    damage: 999,             // insta-kill
+    damage: 100,             // one regular fighter or half a Master
     knockback: 9,            // death impulse for the ragdoll
     range: 58,               // reach from fighter center (punch is 42)
     radius: 26,              // hit circle along the blade

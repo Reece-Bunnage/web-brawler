@@ -147,8 +147,9 @@ try {
     settings:{roundWins:10,teams:'always',map:SABER_MAPS[0].id},onReady(){},onStart(){},onModeChange(){},
     onColorChange(id){pickedColor=id},onSettingsChange(value){pickedSettings=value}};
   lobbyUI.showLobby({...lobbyArgs,players:lobbyPlayers.slice(0,2)});
-  check(doc.querySelectorAll('.color-group').length===2,'Missing side groups');
+  check(doc.querySelectorAll('.color-group').length===3,'Missing side groups');
   check(doc.querySelector('.color-group legend').textContent.includes('Light Side'),'Missing Light Side heading');
+  check(doc.querySelector('[aria-label="Yellow, Random Side"]') && doc.querySelector('[aria-label="Purple, Random Side"]'), 'Missing random colors');
   const green=doc.querySelector('[aria-label="Green, Light Side"]');green.click();
   check(pickedColor==='green','Color selection does not send selected ID');
   check(doc.querySelector('[aria-label^="Red, Dark Side"]').disabled,'Taken color not disabled');

@@ -4,7 +4,7 @@
 // only and fed in via addEvent().
 
 import {
-  FLIP_FRAMES, SABER_THROW_LIMIT, STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
+  FLIP_FRAMES, saberCapacity, STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
   ROUND_WINS_TARGET, TICK_RATE, FINAL_KILL_SLOWMO_FRAMES,
   BRIDGE_LOAD_FRAMES, BRIDGE_REBUILD_FRAMES,
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, KILL_FEED_FRAMES,
@@ -964,12 +964,15 @@ export class Renderer {
     ctx.fillStyle = f.color;
     ctx.font = 'bold 11px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(f.name, f.x, top - 24);
+    if (f.isMaster) ctx.fillStyle = '#ffda70';
+    ctx.fillText(f.isMaster ? '★ MASTER · ' + f.name : f.name, f.x, top - 24);
     if (f.weaponId === 'saber' || f.weaponId === 'katana' || f.saberOut) {
-      for (let i = 0; i < SABER_THROW_LIMIT; i++) {
+      const slots = saberCapacity(f);
+      const pitch = 40 / slots;
+      for (let i = 0; i < slots; i++) {
         if (f.weaponId === 'katana') break;
         ctx.fillStyle = i < f.throwsLeft ? '#91eeff' : '#344052';
-        ctx.fillRect(f.x - 19 + i * 8, top - 10, 6, 3);
+        ctx.fillRect(f.x - 19 + i * pitch, top - 10, pitch - 2, 3);
       }
       const ready = !f.saberOut && !f.blockCooldown && !f.blockNeedsRelease;
       const ratio = f.blocking ? 1 - (f.blockFrames ?? 0) / BLOCK_MAX_FRAMES
@@ -1069,7 +1072,8 @@ export class Renderer {
     ctx.save();
     ctx.translate(hx * 10, NECK_Y + hy * 10);
     ctx.rotate(weaponAngle);
-    drawGunShape(ctx, weapon.id, bladeColor);
+    if (f.isMaster) ctx.translate(-4, 0);
+    drawGunShape(ctx, weapon.id, bladeColor, f.isMaster);
     ctx.restore();
 
     // Raised guard: a glowing arc on the side the fighter faces.
@@ -1277,8 +1281,8 @@ export class Renderer {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.spin ?? 0);
-      ctx.translate(-28, 0); // spin around the blade's middle
-      drawGunShape(ctx, 'saber', color);
+      ctx.translate(p.doubleBlade ? -4 : -28, 0);
+      drawGunShape(ctx, 'saber', color, p.doubleBlade);
       ctx.restore();
       return;
     }
@@ -1886,7 +1890,7 @@ function line(ctx, x1, y1, x2, y2) {
   ctx.stroke();
 }
 
-function drawGunShape(ctx, weaponId, color = '#cdd3ea') {
+function drawGunShape(ctx, weaponId, color = '#cdd3ea', doubleBlade = false) {
   switch (weaponId) {
     case 'katana': {
       ctx.fillStyle = '#302934';ctx.fillRect(-2, -3, 12, 6);
@@ -1907,10 +1911,12 @@ function drawGunShape(ctx, weaponId, color = '#cdd3ea') {
       ctx.lineWidth = 5;
       ctx.lineCap = 'round';
       line(ctx, 10, 0, 46, 0);
+      if (doubleBlade) line(ctx, -2, 0, -38, 0);
       ctx.shadowBlur = 0;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 2;
       line(ctx, 10, 0, 46, 0);
+      if (doubleBlade) line(ctx, -2, 0, -38, 0);
       ctx.restore();
       break;
     }

@@ -3,7 +3,7 @@
 
 import { FIGHTER_COLORS, MAX_PLAYERS } from '/shared/constants.js';
 import { MODES, MODE_IDS, getMode } from '/shared/modes.js';
-import { PLAYER_COLORS, colorFor, normalizeSettings, SABER_MAPS } from '/shared/lobby.js';
+import { PLAYER_COLORS, canFormTeams, colorFor, normalizeSettings, SABER_MAPS } from '/shared/lobby.js';
 
 const root = document.getElementById('ui');
 
@@ -163,17 +163,18 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
   const picker = el('div', 'color-picker');
   picker.appendChild(el('h2', null, 'Choose your color'));
   const groups = el('div', 'color-groups');
-  for (const side of ['light', 'dark']) {
+  const labels = { light: 'Light Side', dark: 'Dark Side', random: 'Random Side' };
+  for (const side of Object.keys(labels)) {
     const group = el('fieldset', 'color-group');
     const count = players.filter(p => colorFor(p.colorId)?.side === side).length;
-    group.appendChild(el('legend', null, `${side === 'light' ? 'Light Side' : 'Dark Side'} · ${count} player${count === 1 ? '' : 's'}`));
+    group.appendChild(el('legend', null, `${labels[side]} · ${count} player${count === 1 ? '' : 's'}`));
     const colors = el('div', 'color-options');
     for (const color of PLAYER_COLORS.filter(c => c.side === side)) {
       const owner = players.find(p => p.colorId === color.id);
       const selected = you?.colorId === color.id;
       const button = el('button', 'color-option');
       button.style.setProperty('--swatch', color.color);
-      button.setAttribute('aria-label', `${color.name}, ${side === 'light' ? 'Light Side' : 'Dark Side'}${owner && !selected ? ', taken by ' + owner.name : ''}`);
+      button.setAttribute('aria-label', `${color.name}, ${labels[side]}${owner && !selected ? ', taken by ' + owner.name : ''}`);
       button.setAttribute('aria-pressed', String(selected));
       button.disabled = Boolean(owner && !selected);
       button.appendChild(el('span', 'color-swatch', selected ? '✓' : ''));
@@ -185,13 +186,13 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     group.appendChild(colors);groups.appendChild(group);
   }
   picker.appendChild(groups);
-  picker.appendChild(el('p', 'hint', 'Your color sets your fighter and saber color. In Saber team rounds, you fight for the side shown above.'));
+  picker.appendChild(el('p', 'hint', 'Your color sets your fighter and saber color. Yellow and Purple roll a new side each team round.'));
   box.appendChild(picker);
-  const bothSides = new Set(players.map(p => colorFor(p.colorId)?.side).filter(Boolean)).size === 2;
+  const bothSides = canFormTeams(players);
   if (modeId === 'saber' && settings.teams !== 'off') box.appendChild(el('p', 'hint',
-    bothSides ? 'Sides stay as chosen, even if the teams are uneven. Mixed rounds include teams with 4+ players.'
-      : settings.teams === 'always' ? 'Choose at least one color from each side to start a team match.'
-        : 'Choose colors from both sides for team rounds; otherwise all rounds are free-for-all.'));
+    bothSides ? 'Mixed teams start at 3 players. With an odd player count, the smaller side gets a Master.'
+      : settings.teams === 'always' ? 'Pick a Random Side color or choose colors from both sides.'
+        : 'Team rounds need both sides or a Random Side player.'));
 
   const list = el('div', 'lobby-list');
   players.forEach((p, i) => {
@@ -202,7 +203,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     name.style.color = color;
     row.appendChild(name);
     const side = colorFor(p.colorId)?.side;
-    row.appendChild(el('span', 'lobby-status', `${side ? side === 'light' ? 'Light Side · ' : 'Dark Side · ' : ''}${p.ready ? 'READY' : 'waiting…'}`));
+    row.appendChild(el('span', 'lobby-status', `${side ? labels[side] + ' · ' : ''}${p.ready ? 'READY' : 'waiting…'}`));
     list.appendChild(row);
   });
   box.appendChild(list);

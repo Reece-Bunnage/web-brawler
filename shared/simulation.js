@@ -19,14 +19,14 @@ import {
   SABER_ROUND_END_LINGER,
   RESPAWN_DELAY_FRAMES, SPAWN_INVULN_FRAMES, FINAL_KILL_SLOWMO_FRAMES,
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, BLOCK_RELEASE_COOLDOWN, BLOCK_MOVE_FACTOR,
-  BLOCK_STAGGER_FRAMES, PARRY_WINDOW, SABER_THROW_LIMIT,
+  BLOCK_STAGGER_FRAMES, PARRY_WINDOW, SABER_THROW_LIMIT, saberCapacity,
   SABER_THROW_OFFSET, SABER_THROW_SPEED, SABER_RETURN_SPEED, SABER_THROW_OUT_FRAMES, SABER_THROW_MAX_FRAMES,
   SABER_THROW_RADIUS, SABER_CATCH_RADIUS,
   SURVIVAL, EMOTE_FRAMES,
 } from './constants.js';
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
 import { blastBounds, levelPool, LEVELS } from './levels.js';
-import { colorFor, normalizeSettings } from './lobby.js';
+import { canFormTeams, colorFor, normalizeSettings } from './lobby.js';
 import { getMode } from './modes.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
@@ -155,6 +155,12 @@ function resetFightersForRound(state) {
     const byX = [...spawnPoints].sort((a, b) => a.x - b.x);
     const light = list.filter((f) => f.team === 'light');
     const dark = list.filter((f) => f.team === 'dark');
+    if (list.length % 2 === 1) {
+      const smaller = light.length < dark.length ? light : dark;
+      const master = smaller[Math.floor(nextRandom(state) * smaller.length)];
+      master.isMaster = true;
+      master.maxHp = MAX_HP * 2;
+    }
     list = [...light, ...dark];
     spawnPoints = [...byX.slice(0, light.length), ...byX.slice(byX.length - dark.length)];
   }
@@ -172,24 +178,32 @@ function resetFightersForRound(state) {
   });
 }
 
-// Team Duel event: with an even headcount (at least mode.teamEvent.minPlayers),
-// a round may split everyone at random into Light and Dark sides of equal size.
-// Only modes with a teamEvent draw from the rng here, so other modes' seeded
-// runs are unchanged.
+// Resolve lobby colors anew each team round. Keep both sides playable.
 function assignTeams(state, mode, list) {
   state.teamRound = false;
-  for (const f of list) f.team = null;
+  for (const f of list) {
+    f.team = null;
+    f.isMaster = false;
+    if (mode.id === 'saber') f.maxHp = MAX_HP;
+  }
   const ev = mode.teamEvent;
-  if (ev && list.every(f => f.preferredSide)) {
-    const policy = state.settings?.teams ?? 'mixed';
-    if (policy === 'off' || new Set(list.map(f => f.preferredSide)).size < 2) return;
-    if (policy === 'mixed' && (list.length < ev.minPlayers || nextRandom(state) >= ev.chance)) return;
-    for (const f of list) f.team = f.preferredSide;
+  const policy = state.settings.teams;
+  if (!ev || policy === 'off' || list.length < 2) return;
+  const chosen = list.every(f => f.preferredSide);
+  if (chosen && !canFormTeams(list)) return;
+  if (policy === 'mixed' && (list.length < ev.minPlayers || nextRandom(state) >= ev.chance)) return;
+  if (chosen) {
+    const flexible = list.filter(f => f.preferredSide === 'random');
+    for (const f of list) {
+      f.team = f.preferredSide === 'random' ? (nextRandom(state) < 0.5 ? 'light' : 'dark') : f.preferredSide;
+    }
+    if (list.every(f => f.team === list[0].team)) {
+      const other = list[0].team === 'light' ? 'dark' : 'light';
+      flexible[Math.floor(nextRandom(state) * flexible.length)].team = other;
+    }
     state.teamRound = true;
     return;
   }
-  if (!ev || list.length < ev.minPlayers || list.length % 2 !== 0) return;
-  if (nextRandom(state) >= ev.chance) return;
   const order = [...list];
   for (let i = order.length - 1; i > 0; i--) { // Fisher-Yates on the sim rng
     const j = Math.floor(nextRandom(state) * (i + 1));
@@ -223,7 +237,7 @@ function resetFighterCombatState(f) {
   f.blockFrames = 0;
   f.blockCooldown = 0;
   f.blockNeedsRelease = false;
-  f.throwsLeft = SABER_THROW_LIMIT;
+  f.throwsLeft = saberCapacity(f);
   f.staggerFrames = 0;
   f.saberOut = false;
   f.flinchFrames = 0;
@@ -598,7 +612,7 @@ function trySaberSwing(state, fighter, input, weapon) {
 
 // Resolve this tick's fresh swings (swingFrames still at its starting value).
 // Victim mid-swing → CLASH: no damage, both blades consumed, both fighters
-// shoved apart. Victim not swinging → the saber hit lands (lethal).
+// shoved apart. Victim not swinging → the saber hit lands.
 function stepSaberHits(state) {
   const fighters = Object.values(state.fighters);
   const swingers = fighters.filter((f) => {
@@ -612,11 +626,11 @@ function stepSaberHits(state) {
       if (victim.id === attacker.id || !victim.alive) continue;
       if (sameTeam(state, attacker, victim)) continue; // blades pass through allies
       // Check along the whole blade, like the punch arc.
-      const hit = [0.5, 1].some((reach) => circleOverlapsFighter(
-        attacker.x + attacker.aimX * weapon.range * reach,
-        attacker.y + attacker.aimY * weapon.range * reach,
-        weapon.radius, victim));
-      if (!hit) continue;
+      const blade = (attacker.isMaster ? [1, -1] : [1]).find(sign => [0.5, 1].some(reach => circleOverlapsFighter(
+        attacker.x + attacker.aimX * weapon.range * reach * sign,
+        attacker.y + attacker.aimY * weapon.range * reach * sign,
+        weapon.radius, victim)));
+      if (!blade) continue;
       if (blocksFrom(victim, attacker.x)) {
         blockSwing(state, attacker, victim);
         break; // this swing is spent
@@ -627,8 +641,8 @@ function stepSaberHits(state) {
       }
       const damage = attacker.isNpc ? ENEMIES[attacker.npcType].damage : weapon.damage;
       damageFighter(state, victim, damage, attacker.id, {
-        vx: attacker.aimX * weapon.knockback,
-        vy: attacker.aimY * weapon.knockback - 2,
+        vx: blade * attacker.aimX * weapon.knockback,
+        vy: blade * attacker.aimY * weapon.knockback - 2,
       }, 'saber');
     }
   }
@@ -777,7 +791,7 @@ function throwSaber(state, fighter) {
     id: state.nextEntityId++,
     ownerId: fighter.id,
     weaponId: 'saber',
-    kind: 'saber',
+    kind: 'saber', doubleBlade: fighter.isMaster,
     x: fighter.x + fighter.aimX * SABER_THROW_OFFSET,
     y: fighter.y + GUN_MOUNT_Y + fighter.aimY * SABER_THROW_OFFSET,
     vx: fighter.aimX * SABER_THROW_SPEED,
@@ -1027,7 +1041,7 @@ function killFighter(state, victim, attackerId = null, cause = 'combat') {
   if (attacker) {
     attacker.kills += 1;
     // Eliminations and disconnects don't turn a multiplayer match into a duel.
-    if (mode.saberThrow && state.startingPlayers >= 3) attacker.throwsLeft = SABER_THROW_LIMIT;
+    if (mode.saberThrow && state.startingPlayers >= 3) attacker.throwsLeft = saberCapacity(attacker);
     if (mode.ladder) advanceLadder(state, attacker, mode);
   }
 

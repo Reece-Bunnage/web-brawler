@@ -978,7 +978,7 @@ function saberRound(ids, wantTeams, levelIndex = null) {
   throw new Error('no seed gave the wanted round type');
 }
 
-test('team duels: only in saber, only with an even headcount of 4+, and only sometimes', () => {
+test('team duels: only in saber, with 3+ players, and only sometimes', () => {
   const rate = (modeId, ids) => {
     let teams = 0;
     for (let seed = 1; seed <= 300; seed++) if (modeState(modeId, ids, seed).teamRound) teams += 1;
@@ -988,9 +988,36 @@ test('team duels: only in saber, only with an even headcount of 4+, and only som
   assert.ok(four > 0.2 && four < 0.5, `about a third of 4-player saber rounds are team duels (got ${four})`);
   assert.ok(rate('saber', [...FOUR, 'p5', 'p6', 'p7', 'p8']) > 0.2, '8 players get team duels too');
   assert.equal(rate('saber', ['p1', 'p2']), 0, 'never 1v1');
-  assert.equal(rate('saber', ['p1', 'p2', 'p3']), 0, 'never with an odd headcount');
-  assert.equal(rate('saber', [...FOUR, 'p5']), 0, 'never with 5');
+  assert.ok(rate('saber', ['p1', 'p2', 'p3']) > 0.2);
+  assert.ok(rate('saber', [...FOUR, 'p5']) > 0.2);
   assert.equal(rate('classic', FOUR), 0, 'never outside saber');
+});
+
+test('Master survives one strike, hits behind, refills eight and resets in solo rounds', () => {
+  const configs = ['blue', 'red', 'green'].map(colorId => ({ id: colorId, colorId }));
+  let s = skipCountdown(createInitialState(configs, 7, 0, 'saber', { teams: 'always' }));
+  const place = () => {
+    for (const [id, x] of [['blue', 450], ['red', 500], ['green', 850]]) {
+      Object.assign(s.fighters[id], { x, y: 350, vx: 0, vy: 0, invulnFrames: 0 });
+    }
+  };
+  place();
+  s = run(s, 1, () => ({ blue: input({ shoot: true, aimX: 1 }) }));
+  assert.equal(s.fighters.red.hp, 100);
+  assert.equal(s.fighters.red.alive, true);
+  s = run(s, 15);
+  place();
+  s.fighters.red.throwsLeft = 0;
+  s = run(s, 1, () => ({ red: input({ shoot: true, aimX: 1 }) }));
+  assert.equal(s.fighters.blue.alive, false);
+  assert.equal(s.fighters.red.throwsLeft, 8);
+  s.settings.teams = 'off';
+  s.phase = 'roundEnd';
+  s.roundEndTimer = 1;
+  s = run(s, 1);
+  assert.equal(s.fighters.red.isMaster, false);
+  assert.equal(s.fighters.red.hp, 100);
+  assert.equal(s.fighters.red.throwsLeft, 5);
 });
 
 test('team duels: even sides, Light spawns left of Dark', () => {

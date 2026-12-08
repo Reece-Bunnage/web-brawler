@@ -143,6 +143,7 @@ export const BLOCK_MOVE_FACTOR = 0.45;    // walking speed while blocking
 export const BLOCK_STAGGER_FRAMES = 24;   // 0.4 s after a perfect block
 export const PARRY_WINDOW = 12; // first 200 ms of a guard
 export const SABER_THROW_LIMIT = 5;
+export const saberCapacity = f => SABER_THROW_LIMIT + (f.isMaster ? 3 : 0);
 
 // Saber throw (Saber Duel): a boomerang. It flies out, turns, and homes back
 // to its thrower, damaging enemies it touches on the way.
