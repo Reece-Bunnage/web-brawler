@@ -117,7 +117,11 @@ in that file. Give a level a `tag` to reserve it for modes with a matching
 
 ## Prerequisites
 
-- [Node.js](https://nodejs.org) LTS (v18 or newer).
+1. Visit [nodejs.org](https://nodejs.org), choose the **LTS** release, and follow
+   the installation instructions for your operating system. On Windows or
+   macOS, run the installer with the default options; it includes **npm**.
+2. Reopen your terminal (or restart your IDE), then run `node --version` to
+   confirm Node.js is installed.
 
 ## Host a game
 
