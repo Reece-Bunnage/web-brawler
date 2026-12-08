@@ -16,10 +16,12 @@ async function until(check, label) {
   }
 }
 
-for (const count of [2, 4, 8]) {
+const cases = LEVELS.filter((l) => l.tag === 'saber').flatMap((l) =>
+  (l.id === 'reactor' ? [2, 4, 8] : [2, 8]).map((count) => ({ id: l.id, count })));
+for (const { id, count } of cases) {
   const configs = Array.from({ length: count }, (_, i) => ({ id: `p${i}` }));
   let seed = 1;
-  while (LEVELS[createInitialState(configs, seed, null, 'saber').levelIndex].id !== 'reactor') seed++;
+  while (LEVELS[createInitialState(configs, seed, null, 'saber').levelIndex].id !== id) seed++;
   const port = 3160 + count;
   const server = spawn(process.execPath, ['server.js'], {
     env: { ...process.env, PORT: String(port), GAME_SEED: String(seed) },
@@ -55,14 +57,16 @@ for (const count of [2, 4, 8]) {
       assert.equal(snap.arena.size, expected);
       assert.equal(snap.fighters.length, count);
       assert.ok(snap.fighters.every((f) => f.alive));
-      assert.equal(LEVELS[snap.levelIndex].id, 'reactor');
+      assert.equal(LEVELS[snap.levelIndex].id, id);
       assert.ok(snaps.filter((s) => s.phase === 'countdown').every((s) => s.arena.frame === 0));
-      assert.equal(arenaLevel(snap).arenaPlatforms.length, 2);
+      assert.ok(snap.arena.crystals && snap.arena.bridges, 'round-local terrain state reaches clients');
+      const resolved = arenaLevel(snap);
+      assert.ok(resolved.width > 0 && resolved.height > 0);
     }
     const reference = host.messages.find((m) => m.type === MSG.SNAPSHOT && m.arena?.frame > 10);
     await until(() => clients.every((c) => c.messages.some((m) => m.type === MSG.SNAPSHOT
       && m.tick === reference.tick && m.arena.frame === reference.arena.frame)), 'peers agree on arena clock');
-    console.log(`saber arena online: ${count} players, ${expected} layout passed`);
+    console.log(`saber arena online: ${id}, ${count} players, ${expected} layout passed`);
   } finally {
     for (const c of clients) c.ws.terminate();
     server.kill();

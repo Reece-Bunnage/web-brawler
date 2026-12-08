@@ -16,6 +16,7 @@ import {
 import { LEVELS } from '../shared/levels.js';
 import { arenaLevel } from '../shared/arenas.js';
 import { BRIDGE_LOAD_FRAMES, BRIDGE_REBUILD_FRAMES, ELEVATOR_PERIOD } from '../shared/constants.js';
+import { ARENA_MOTION_PERIOD, LAVA_CYCLE, PAD_BOOST_FACTOR, CRYSTAL_REBUILD_FRAMES } from '../shared/constants.js';
 import { GameServer, INPUT_STALE_MS } from '../server/gameServer.js';
 import { MODES } from '../shared/modes.js';
 
@@ -1365,6 +1366,7 @@ test('arena state: countdown freezes mechanics, snapshots include them and new r
   const game = new GameServer(room, [{ id: 'p1' }, { id: 'p2' }], 'saber');
   game.state.arena.frame = 22;
   game.state.arena.bridges['bridge-0'] = { load: 40, remaining: 0 };
+  game.state.arena.crystals['crystal-left'] = 180;
   game.state = run(game.state, 10);
   assert.equal(game.state.arena.frame, 22);
   game.broadcastSnapshot();
@@ -1374,7 +1376,126 @@ test('arena state: countdown freezes mechanics, snapshots include them and new r
   const next = stepGame(game.state, {}, DT);
   assert.equal(next.arena.frame, 0);
   assert.deepEqual(next.arena.bridges, {});
+  assert.deepEqual(next.arena.crystals, {});
   assert.equal(next.phase, 'countdown');
+});
+
+test('new moving terrain carries riders both ways at every size and prediction agrees', () => {
+  for (const id of ['outpost', 'clouds', 'hangar']) for (const count of [2, 4, 8]) {
+    const index = LEVELS.findIndex((l) => l.id === id);
+    for (const frame of [40, ARENA_MOTION_PERIOD / 2 + 40]) {
+      let s = skipCountdown(modeState('saber', Array.from({ length: count }, (_, i) => `p${i}`), 1, index));
+      s.arena.frame = frame;
+      const level = arenaLevel(s);
+      const p = id === 'outpost' ? level.arenaPlatforms[0] : level.solids.find((p) => p.motion);
+      Object.assign(s.fighters.p0, { x: p.x + p.w / 8, y: p.y - FIGHTER_HURTBOX.h / 2,
+        vy: 0, vx: 0, onGround: true });
+      const oldX = s.fighters.p0.x, oldY = s.fighters.p0.y;
+      for (let tick = 0; tick < 20; tick++) {
+        const f = structuredClone(s.fighters.p0);
+        predictFighterStep(f, EMPTY_INPUT, index, 'saber', structuredClone(s.arena));
+        s = stepGame(s, {}, DT);
+        assert.equal(f.x, s.fighters.p0.x, `${id} predicted x`);
+        assert.equal(f.y, s.fighters.p0.y, `${id} predicted y`);
+        assert.equal(f.onGround, true, `${id} rider stays supported`);
+      }
+      assert.ok(s.fighters.p0.x !== oldX || s.fighters.p0.y !== oldY, `${id} rider moves`);
+    }
+  }
+});
+
+test('shuttle leaves enough headroom underneath throughout its cycle at all sizes', () => {
+  const index = LEVELS.findIndex((l) => l.id === 'hangar');
+  for (const count of [2, 4, 8]) {
+    const s = modeState('saber', Array.from({ length: count }, (_, i) => `p${i}`), 1, index);
+    for (let frame = 0; frame <= ARENA_MOTION_PERIOD; frame += 30) {
+      s.arena.frame = frame;
+      const level = arenaLevel(s), hull = level.solids.find((p) => p.id === 'shuttle-hull');
+      const floor = level.solids[0];
+      assert.ok(floor.y - hull.y - hull.h > FIGHTER_HURTBOX.h, 'a fighter fits below the shuttle');
+    }
+  }
+});
+
+test('lava warns before rising, kills on contact at peak, and leaves upper routes safe', () => {
+  const index = LEVELS.findIndex((l) => l.id === 'refinery');
+  let s = skipCountdown(modeState('saber', ['p1', 'p2', 'p3'], 1, index));
+  s.arena.frame = LAVA_CYCLE.rest;
+  const warned = arenaLevel(s);
+  assert.ok(warned.arenaNotice.includes('2'));
+  assert.equal(warned.hazards[0].y, LEVELS[index].hazards[0].y * 0.85);
+  assert.equal(warned.hazards[0].warning, LAVA_CYCLE.warning);
+  s.arena.frame = LAVA_CYCLE.rest + LAVA_CYCLE.warning + LAVA_CYCLE.rise - 1;
+  const level = arenaLevel(s);
+  Object.assign(s.fighters.p1, { x: level.spawnPoints[4].x,
+    y: level.spawnPoints[4].y - FIGHTER_HURTBOX.h / 2, onGround: true });
+  Object.assign(s.fighters.p3, { x: level.spawnPoints[7].x,
+    y: level.spawnPoints[7].y - FIGHTER_HURTBOX.h / 2, onGround: true });
+  s = stepGame(s, {}, DT);
+  assert.equal(s.fighters.p1.alive, false, 'low pillar is submerged');
+  assert.equal(s.fighters.p2.alive, true, 'side landing pad stays safe');
+  assert.equal(s.fighters.p3.alive, true, 'upper gantry stays safe');
+  s.arena.frame = Object.values(LAVA_CYCLE).reduce((a, b) => a + b, 0);
+  assert.equal(arenaLevel(s).hazards[0].y, warned.hazards[0].y, 'lava returns to rest');
+});
+
+test('ice preserves released momentum and its alternating launch boost matches prediction', () => {
+  const index = LEVELS.findIndex((l) => l.id === 'icebase');
+  let ice = skipCountdown(modeState('saber', ['p1', 'p2', 'p3', 'p4'], 1, index));
+  let plain = newState();
+  for (const s of [ice, plain]) Object.assign(s.fighters.p1,
+    { x: 150, y: 600 - FIGHTER_HURTBOX.h / 2, vx: 5, vy: 0, onGround: true });
+  ice = run(ice, 10); plain = run(plain, 10);
+  assert.ok(ice.fighters.p1.vx > plain.fighters.p1.vx * 3, 'ice keeps momentum after release');
+  for (const [frame, boosted] of [[0, true], [180, false]]) {
+    let s = skipCountdown(modeState('saber', ['p1', 'p2'], 1, index));
+    s.arena.frame = frame;
+    const pad = arenaLevel(s).hazards[0];
+    Object.assign(s.fighters.p1, { x: pad.x + pad.w / 2, y: pad.y - FIGHTER_HURTBOX.h / 2,
+      onGround: true, vx: 0, vy: 0 });
+    const f = structuredClone(s.fighters.p1);
+    predictFighterStep(f, EMPTY_INPUT, index, 'saber', structuredClone(s.arena));
+    s = stepGame(s, {}, DT);
+    assert.equal(s.fighters.p1.vy, -BOUNCE_POWER * (boosted ? PAD_BOOST_FACTOR : 1));
+    assert.equal(f.vy, s.fighters.p1.vy);
+    const pads = arenaLevel(s).hazards;
+    assert.notEqual(pads[0].boosted, pads[1].boosted, 'one boosted pad at a time');
+  }
+});
+
+test('crystal barriers require a nearby aimed swing and cannot regrow inside a fighter', () => {
+  const index = LEVELS.findIndex((l) => l.id === 'crystals');
+  let s = skipCountdown(modeState('saber', ['p1', 'p2'], 1, index));
+  const p = arenaLevel(s).arenaCrystals[0];
+  Object.assign(s.fighters.p1, { x: p.x - 30, y: p.y + p.h - FIGHTER_HURTBOX.h / 2,
+    onGround: true, vx: 0, vy: 0 });
+  s = stepGame(s, { p1: input({ shoot: true, aimX: -1 }) }, DT);
+  assert.ok(arenaLevel(s).solids.some((r) => r.id === p.id), 'a swing away leaves the barrier');
+  s = run(s, WEAPONS.saber.fireCooldown + 1);
+  s = stepGame(s, { p1: input({ shoot: true, aimX: 1 }) }, DT);
+  assert.equal(s.arena.crystals[p.id], CRYSTAL_REBUILD_FRAMES);
+  assert.ok(s.events.some((ev) => ev.type === 'crystalBreak'));
+  assert.ok(!arenaLevel(s).solids.some((r) => r.id === p.id), 'broken barrier no longer collides');
+  assert.ok(arenaLevel(s).solids.some((r) => r.id === 'crystal-right'), 'other barrier stays intact');
+  Object.assign(s.fighters.p1, { x: p.x + p.w / 2, vy: 0 });
+  s.arena.crystals[p.id] = 1;
+  s = run(s, 2);
+  assert.equal(s.arena.crystals[p.id], 1, 'regrowth waits until the fighter leaves');
+  s.fighters.p1.x = p.x - 60;
+  s = run(s, 1);
+  assert.equal(s.arena.crystals[p.id], 0);
+  assert.ok(arenaLevel(s).solids.some((r) => r.id === p.id), 'barrier regrows when clear');
+});
+
+test('all dynamic saber maps replay deterministically without mutating input state', () => {
+  for (const [index, level] of LEVELS.entries()) {
+    if (level.tag !== 'saber') continue;
+    const start = skipCountdown(modeState('saber', ['p1', 'p2', 'p3', 'p4'], 9, index));
+    const untouched = structuredClone(start);
+    const a = run(start, 150), b = run(start, 150);
+    assert.deepEqual(a, b, level.id);
+    assert.deepEqual(start, untouched, `${level.id} input stays immutable`);
+  }
 });
 
 // --- Runner -----------------------------------------------------------------

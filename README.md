@@ -17,7 +17,7 @@ Canyon**, **Sawmill**, **The Foundry**, and **The Gauntlet**.
 **Lava Refinery** (touch the lava and you're out), **Reactor Shaft** (a
 bottomless shaft down the middle), **Ice Base** (launch pads up to the
 gantry), **Treetop Village** (no ground below the rope bridges), **Cloud
-Colony** (floating over a sunset cloud sea), **Hangar Bay** (duel on a parked
+Colony** (floating over a sunset cloud sea), **Hangar Bay** (duel on a lifting
 shuttle), and **Crystal Mine** (grinders in the pit).
 
 Saber arenas choose their size at the start of each round: **compact** for
@@ -31,8 +31,16 @@ permanent climbing routes. Jump off or press down to drop through a lift.
 **Treetop Village** has rope bridges that start cracking when stood on:
 after 1.5 seconds they collapse, then rebuild six seconds later. Orange/red
 planks and a draining bar warn of collapse; a green bar shows rebuilding.
-**Desert Outpost** is a broad courtyard with two low side platforms and an
-upper central perch for straightforward saber duels.
+**Desert Outpost** has shifting side awnings around a fixed upper perch.
+**Lava Refinery** surges every 12 seconds: a two-second warning and a dashed
+peak line tell you to climb; the side decks and upper catwalks remain safe.
+**Ice Base** has marked blue ice patches that retain momentum, plus launch
+pads that alternate a cyan boosted jump every three seconds.
+**Cloud Colony** has solid landing pads that drift toward the plaza and back,
+carrying anyone standing on them. **Hangar Bay** lifts its shuttle and cockpit
+together, opening routes underneath. **Crystal Mine** has glowing solid
+barriers: slash one to open a shortcut. It regrows after eight seconds, waiting
+if a fighter is still in the way. Each map explains its mechanic at countdown.
 
 With an even number of players (4, 6 or 8), about a third of Saber Duel rounds
 become a **Team Duel**: everyone is split at random into the Light side (blue
@@ -148,11 +156,15 @@ predicted, so movement feels instant even though the server is authoritative.
 - `npm test` runs the simulation test suite; `node test/online.test.js` runs a
   full lobby/match integration test against a real server process.
 - `node test/arenas.online.test.js` checks real 2-, 4-, and 8-player saber
-  rooms, arena sizes, and synchronized elevator clocks.
+  rooms, arena sizes, and synchronized terrain clocks across every saber map.
 - Saber layout resolution and round-local mechanics live in `shared/arenas.js`.
-  Level definitions can add `movingPlatforms: [{id,x,y,endY,w,h}]` for lifts,
-  or `id` and `breakable: true` on pass-through platforms for collapsing
-  bridges. Timing and size factors live in `shared/constants.js`.
+  Level definitions can add `movingPlatforms: [{id,x,y,endX,endY,w,h,period}]`
+  (either endpoint coordinate is optional), or `id` and `breakable: true` on
+  pass-through platforms for collapsing bridges. Solid terrain can add
+  `id` and `motion: {dx,dy,period}`, or `id` and `crystal: true` for breakable
+  barriers. `iceSurfaces` mark slippery ground, lava `surge` sets its rise
+  distance, and bounce-pad `boostPhase` offsets alternating boosts. Timing,
+  movement modifiers and size factors live in `shared/constants.js`.
 - The entire game simulation lives in `/shared` and runs identically in Node
   (online mode) and the browser (local mode) — including the seeded RNG for
   weapon drops, so replays are deterministic. The server serves `/shared` to

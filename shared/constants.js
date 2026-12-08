@@ -43,6 +43,13 @@ export const ARENA_SIZES = {
 export const ELEVATOR_PERIOD = 480;       // eight seconds for a round trip
 export const BRIDGE_LOAD_FRAMES = 90;    // 1.5 seconds of visible cracking
 export const BRIDGE_REBUILD_FRAMES = 360;// six seconds before rebuilding
+export const ARENA_MOTION_PERIOD = 600; // slower awnings, islands and shuttle
+export const LAVA_CYCLE = { rest: 300, warning: 120, rise: 60, hold: 180, fall: 60 };
+export const ICE_FRICTION = 0.985;
+export const ICE_ACCEL_FACTOR = 0.3;
+export const PAD_BOOST_PERIOD = 360;
+export const PAD_BOOST_FACTOR = 1.18;
+export const CRYSTAL_REBUILD_FRAMES = 480;
 
 // Dash: a committed horizontal burst; gravity is suspended while it lasts.
 export const DASH_SPEED = 11;

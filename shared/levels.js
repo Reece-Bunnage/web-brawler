@@ -7,7 +7,11 @@
 //   solids:    [ {x,y,w,h} ],   // full-collision ground blocks (land/bonk/side-push)
 //   platforms: [ {x,y,w,h} ],   // thin pass-through platforms (drop through with down)
 //     Saber platforms may add {id, breakable:true} for timed collapsing bridges.
-//   movingPlatforms: [{id,x,y,endY,w,h}], // saber lifts: smooth vertical round trip
+//   movingPlatforms: [{id,x,y,endX?,endY?,w,h,period?}], // saber platforms carry riders
+//   Solids may add {id, motion:{dx?,dy?,period?}} for solid moving terrain,
+//     or {id, crystal:true} for saber-breakable barriers that regrow when clear.
+//   iceSurfaces: [{x,y,w,h}],   // saber ground patches with slippery movement
+//   Lava may add `surge` (rise distance); bounce pads may add `boostPhase`.
 //   hazards:   [ ... ],         // optional static hazards (see below)
 //   spawnPoints: [ {x,y} ],     // FEET positions (y = where the hurtbox bottom goes)
 //   dropRange: { min, max },    // x-range where guns fall from the sky
@@ -290,10 +294,13 @@ export const LEVELS = [
       { x: 80, y: 600, w: 1120, h: 120 },
     ],
     platforms: [
-      { x: 260, y: 490, w: 240, h: 12 },
-      { x: 780, y: 490, w: 240, h: 12 },
       { x: 530, y: 380, w: 220, h: 12 },
     ],
+    movingPlatforms: [
+      { id: 'awning-left', x: 260, endX: 330, y: 490, w: 240, h: 12 },
+      { id: 'awning-right', x: 780, endX: 710, y: 490, w: 240, h: 12 },
+    ],
+    mechanicHint: 'Shifting awnings open new approaches to the upper perch.',
     spawnPoints: [
       { x: 130, y: 600 }, { x: 1150, y: 600 }, { x: 420, y: 600 }, { x: 860, y: 600 },
       { x: 280, y: 600 }, { x: 1000, y: 600 }, { x: 550, y: 600 }, { x: 730, y: 600 },
@@ -330,8 +337,9 @@ export const LEVELS = [
       { x: 980, y: 380, w: 160, h: 12 },
     ],
     hazards: [
-      { type: 'lava', x: 360, y: 640, w: 560, h: 80 },
+      { type: 'lava', x: 360, y: 640, w: 560, h: 80, surge: 160 },
     ],
+    mechanicHint: 'Lava surges after a two-second warning. Get above the marked line!',
     spawnPoints: [
       { x: 120, y: 560 }, { x: 1160, y: 560 }, { x: 300, y: 560 }, { x: 980, y: 560 },
       { x: 640, y: 520 }, { x: 460, y: 450 }, { x: 820, y: 450 }, { x: 640, y: 330 },
@@ -348,6 +356,7 @@ export const LEVELS = [
   },
   {
     id: 'reactor',
+    mechanicHint: 'Ride the elevators, jump off, or press down to drop through.',
     name: 'Reactor Shaft',
     tag: 'saber',
     height: 1080, // tall: the camera pans down the shaft
@@ -405,9 +414,11 @@ export const LEVELS = [
       { x: 520, y: 340, w: 240, h: 12 },   // high gantry
     ],
     hazards: [
-      { type: 'bounce', x: 460, y: 600, w: 80, h: 14 },
-      { type: 'bounce', x: 740, y: 600, w: 80, h: 14 },
+      { type: 'bounce', x: 460, y: 600, w: 80, h: 14, boostPhase: 0 },
+      { type: 'bounce', x: 740, y: 600, w: 80, h: 14, boostPhase: 180 },
     ],
+    iceSurfaces: [{ x: 100, y: 600, w: 220, h: 7 }, { x: 960, y: 600, w: 220, h: 7 }],
+    mechanicHint: 'Blue ice carries momentum. Launch pads alternate boosted jumps.',
     spawnPoints: [
       { x: 120, y: 600 }, { x: 1160, y: 600 }, { x: 260, y: 600 }, { x: 1020, y: 600 },
       { x: 380, y: 520 }, { x: 900, y: 520 }, { x: 640, y: 480 }, { x: 640, y: 340 },
@@ -424,6 +435,7 @@ export const LEVELS = [
   },
   {
     id: 'treetops',
+    mechanicHint: 'Rope bridges crack underfoot, collapse, then rebuild. Keep moving!',
     name: 'Treetop Village',
     tag: 'saber',
     width: 1600,
@@ -467,14 +479,15 @@ export const LEVELS = [
   },
   {
     id: 'clouds',
+    mechanicHint: 'Landing pads drift toward the plaza and back. Time your crossings.',
     name: 'Cloud Colony',
     tag: 'saber',
     // A mining colony floating above a sunset cloud sea: a central plaza with
     // a tower, landing pads either side, walkways and spires above.
     solids: [
       { x: 440, y: 520, w: 400, h: 50 },   // central plaza
-      { x: 100, y: 440, w: 220, h: 40 },   // west landing pad
-      { x: 960, y: 440, w: 220, h: 40 },   // east landing pad
+      { id: 'island-left', x: 100, y: 440, w: 220, h: 40, motion: { dx: 70 } },
+      { id: 'island-right', x: 960, y: 440, w: 220, h: 40, motion: { dx: -70 } },
       { x: 600, y: 380, w: 80, h: 140 },   // plaza tower
     ],
     platforms: [
@@ -501,14 +514,15 @@ export const LEVELS = [
   },
   {
     id: 'hangar',
+    mechanicHint: 'The shuttle lifts and lands. Fight on its hull or flank underneath.',
     name: 'Hangar Bay',
     tag: 'saber',
-    // A starship hangar with the bay doors open on a blue planet: a parked
-    // shuttle in the middle, cargo crates, and catwalks up to the gantry.
+    // A starship hangar with a lifting shuttle. Its underside stays far enough
+    // above the floor for a fighter to pass beneath even on compact layouts.
     solids: [
       { x: 60, y: 620, w: 1160, h: 100 },  // deck
-      { x: 480, y: 520, w: 320, h: 100 },  // shuttle hull
-      { x: 560, y: 460, w: 160, h: 60 },   // shuttle cockpit
+      { id: 'shuttle-hull', x: 480, y: 520, w: 320, h: 20, motion: { dy: -100 } },
+      { id: 'shuttle-cockpit', x: 560, y: 480, w: 160, h: 40, motion: { dy: -100 } },
       { x: 160, y: 560, w: 80, h: 60 },    // cargo crates
       { x: 1040, y: 560, w: 80, h: 60 },
     ],
@@ -535,6 +549,7 @@ export const LEVELS = [
   },
   {
     id: 'crystals',
+    mechanicHint: 'Slash glowing crystal barriers to open shortcuts. They regrow when clear.',
     name: 'Crystal Mine',
     tag: 'saber',
     // A cave lit by glowing crystals. Two grinders churn in the low floor
@@ -544,6 +559,8 @@ export const LEVELS = [
       { x: 860, y: 580, w: 360, h: 140 },  // east ledge
       { x: 420, y: 660, w: 440, h: 60 },   // low floor
       { x: 600, y: 540, w: 80, h: 120 },   // stalagmite pillar
+      { id: 'crystal-left', x: 360, y: 492, w: 38, h: 88, crystal: true },
+      { id: 'crystal-right', x: 882, y: 492, w: 38, h: 88, crystal: true },
     ],
     platforms: [
       { x: 440, y: 470, w: 120, h: 12 },

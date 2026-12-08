@@ -88,6 +88,7 @@ export class AudioManager {
       case 'bombExplode': this._explosion({ radius: 90 }); break;
       case 'saberSwing': this._saberSwing(); break;
       case 'saberClash': this._saberClash(); break;
+      case 'crystalBreak': this._saberClash(); break;
       case 'saberBlock': this._saberClash(); break;
       case 'saberThrow': this._saberSwing(); break;
       case 'saberCatch': this._pickup(); break;

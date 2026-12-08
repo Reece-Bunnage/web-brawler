@@ -6,6 +6,7 @@
 
 import {
   GRAVITY, TERMINAL_VY, GROUND_ACCEL, GROUND_FRICTION, AIR_ACCEL, AIR_DRAG,
+  ICE_FRICTION, ICE_ACCEL_FACTOR,
   MOVE_SPEED, JUMP_VELOCITY, AIR_JUMPS, FLIP_FRAMES,
   DASH_SPEED, DASH_FRAMES, DASH_COOLDOWN, AIR_DASHES,
   WALL_SLIDE_SPEED, WALL_JUMP_VY, WALL_JUMP_KICK,
@@ -24,7 +25,7 @@ import {
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
 import { blastBounds, levelPool } from './levels.js';
 import { getMode } from './modes.js';
-import { arenaLevel, createArena, stepArena } from './arenas.js';
+import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
@@ -279,6 +280,7 @@ export function stepGame(state, inputs, dt) {
     fighter.prevInput = { ...input };
   }
 
+  breakArenaCrystals(next);
   if (mode.equip) stepSaberHits(next); // melee swings resolve after everyone stepped
   stepProjectiles(next);
   if (mode.pickups) checkPickups(next);
@@ -318,6 +320,7 @@ export function predictFighterStep(fighter, input, levelIndex, modeId = 'classic
   };
   stepArena(shim);
   stepFighter(shim, fighter, input, getMode(modeId));
+  breakArenaCrystals(shim);
   fighter.prevInput = { ...input };
   return fighter;
 }
@@ -428,12 +431,13 @@ function applyMovementInput(state, fighter, input, level) {
   if (fighter.dashFrames > 0) {
     fighter.vx = fighter.dashDir * DASH_SPEED; // steering is locked mid-dash
   } else if (fighter.onGround) {
+    const icy = isOnIce(fighter, level);
     if (dir !== 0) {
       const top = fighter.blocking ? MOVE_SPEED * BLOCK_MOVE_FACTOR : MOVE_SPEED;
-      fighter.vx += dir * GROUND_ACCEL;
+      fighter.vx += dir * GROUND_ACCEL * (icy ? ICE_ACCEL_FACTOR : 1);
       fighter.vx = clamp(fighter.vx, -top, top);
     } else {
-      fighter.vx *= GROUND_FRICTION;
+      fighter.vx *= icy ? ICE_FRICTION : GROUND_FRICTION;
       if (Math.abs(fighter.vx) < 0.05) fighter.vx = 0;
     }
   } else if (dir !== 0) {
@@ -1321,7 +1325,7 @@ function resolveStageCollision(fighter, level) {
     const overlapsX = fighter.x + halfW > s.x && fighter.x - halfW < s.x + s.w;
     const overlapsY = fighter.y + halfH > s.y && fighter.y - halfH < s.y + s.h;
     if (!overlapsX || !overlapsY) continue;
-    if (wasFalling && prevBottom <= s.y + 0.001) {
+    if (fighter.vy >= s.y - (s.previousY ?? s.y) && prevBottom <= (s.previousY ?? s.y) + 0.001) {
       landOn(fighter, s.y);
     } else if (fighter.y - fighter.vy - halfH >= s.y + s.h && fighter.vy < 0) {
       fighter.y = s.y + s.h + halfH; // bonked the underside
@@ -1341,7 +1345,7 @@ function resolveStageCollision(fighter, level) {
     for (const p of level.platforms) {
       const overlapsX = fighter.x > p.x && fighter.x < p.x + p.w;
       const bottom = fighter.y + halfH;
-      if (overlapsX && prevBottom <= p.y + 0.001 && bottom >= p.y) {
+      if (overlapsX && prevBottom <= (p.previousY ?? p.y) + 0.001 && bottom >= p.y) {
         landOn(fighter, p.y);
         break;
       }
@@ -1359,7 +1363,7 @@ function resolveStageCollision(fighter, level) {
       const bottom = fighter.y + halfH;
       if (overlapsX && prevBottom <= h.y + 0.001 && bottom >= h.y) {
         fighter.y = h.y - halfH;
-        fighter.vy = -BOUNCE_POWER;
+        fighter.vy = -BOUNCE_POWER * (h.boostFactor ?? 1);
         fighter.onGround = false;
         fighter.jumpsRemaining = AIR_JUMPS;
         fighter.airDashesRemaining = AIR_DASHES;

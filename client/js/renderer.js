@@ -264,6 +264,10 @@ export class Renderer {
         this.addShake(10);
         this.triggerHitStop(3);
         break;
+      case 'crystalBreak':
+        this.effects.push({ type: 'clash', x: ev.x, y: ev.y, age: 0, life: 18 });
+        this.addShake(4);
+        break;
       case 'saberBlock':
         this.effects.push({ type: 'clash', x: ev.x, y: ev.y, age: 0, life: 10 });
         this.addShake(6);
@@ -329,6 +333,16 @@ export class Renderer {
 
     // Screen space: HUD and banners are pinned to the view.
     this.drawHUD(state);
+    if (level.arenaNotice && state.phase === 'playing') {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 22px system-ui';
+      ctx.fillStyle = '#24120e';
+      ctx.fillRect(STAGE.width / 2 - 220, 14, 440, 40);
+      ctx.fillStyle = '#ffcf79';
+      ctx.fillText(level.arenaNotice, STAGE.width / 2, 42);
+      ctx.restore();
+    }
     if (this.netDebug && this.netStats) this.drawNetStats();
     if (state.matchTimer != null && state.phase === 'playing') this.drawMatchClock(state);
     if (this.slowmo) {
@@ -558,10 +572,38 @@ export class Renderer {
     const { ctx } = this;
     const edge = level.theme?.edge ?? '#565d7d';
     for (const s of level.solids) {
+      if (s.crystal) continue;
       ctx.fillStyle = level.accent;
       ctx.fillRect(s.x, s.y, s.w, s.h);
       ctx.fillStyle = edge;
       ctx.fillRect(s.x, s.y, s.w, 6);
+      if (s.motion) {
+        ctx.fillStyle = '#9cecff';
+        ctx.fillRect(s.x + 12, s.y + s.h - 7, s.w - 24, 3);
+      }
+    }
+    for (const p of level.iceSurfaces ?? []) {
+      ctx.fillStyle = '#90eaff';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.strokeStyle = '#e6fbff';
+      ctx.lineWidth = 2;
+      for (let x = p.x + 12; x < p.x + p.w - 12; x += 28) line(ctx, x, p.y + 2, x + 12, p.y + p.h - 1);
+    }
+    for (const p of level.arenaCrystals ?? []) {
+      ctx.save();
+      ctx.globalAlpha = p.remaining ? 0.15 : 0.85;
+      ctx.fillStyle = '#ae8aff';
+      ctx.strokeStyle = '#e1c8ff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y + p.h);
+      ctx.lineTo(p.x, p.y + 14);
+      ctx.lineTo(p.x + p.w / 2, p.y);
+      ctx.lineTo(p.x + p.w, p.y + 14);
+      ctx.lineTo(p.x + p.w, p.y + p.h);
+      ctx.closePath();ctx.fill();ctx.stroke();
+      line(ctx, p.x + p.w / 2, p.y + 8, p.x + p.w / 2, p.y + p.h);
+      ctx.restore();
     }
     for (const p of level.platforms) {
       if (p.kind) continue;
@@ -573,7 +615,11 @@ export class Renderer {
       if (p.kind === 'lift') {
         ctx.strokeStyle = '#49627b';
         ctx.lineWidth = 3;
-        for (const x of [p.x + 12, p.x + p.w - 12]) {
+        if (p.startX !== p.endX) {
+          ctx.setLineDash([6, 6]);
+          line(ctx, Math.min(p.startX, p.endX), p.y + 22, Math.max(p.startX, p.endX) + p.w, p.y + 22);
+          ctx.setLineDash([]);
+        } else for (const x of [p.x + 12, p.x + p.w - 12]) {
           line(ctx, x, Math.min(p.startY, p.endY) - 20, x, Math.max(p.startY, p.endY) + 30);
         }
         ctx.fillStyle = '#233c52';
@@ -621,6 +667,14 @@ export class Renderer {
   // Molten pool: a hot gradient with a wavy, glowing surface and bubbles.
   drawLava(h, tick) {
     const { ctx } = this;
+    if (h.peakY != null) {
+      ctx.save();
+      ctx.strokeStyle = h.warning ? '#ffdc8b' : 'rgba(255,150,80,0.35)';
+      ctx.lineWidth = h.warning ? 3 : 1;
+      ctx.setLineDash([12, 8]);
+      line(ctx, h.x, h.peakY, h.x + h.w, h.peakY);
+      ctx.restore();
+    }
     const grad = ctx.createLinearGradient(0, h.y, 0, h.y + h.h);
     grad.addColorStop(0, '#ffb03a');
     grad.addColorStop(0.35, '#ff5a1f');
@@ -678,12 +732,16 @@ export class Renderer {
 
   drawBouncePad(h, tick) {
     const { ctx } = this;
+    if (h.boosted) {
+      ctx.fillStyle = 'rgba(110,235,255,0.22)';
+      ctx.fillRect(h.x, h.y - 50, h.w, 50);
+    }
     // Springy pad sitting on its surface, top at h.y; gentle idle pulse.
     const pulse = Math.sin(tick * 0.12) * 1.5;
     const top = h.y - 4 - pulse;
     ctx.fillStyle = '#2b3350';
     ctx.fillRect(h.x, h.y - 2, h.w, h.h + 6);           // base
-    ctx.fillStyle = '#ffb347';
+    ctx.fillStyle = h.boosted ? '#7deaff' : '#ffb347';
     ctx.beginPath();
     ctx.roundRect(h.x, top, h.w, 10, 5);                // bouncy top
     ctx.fill();
@@ -1477,6 +1535,10 @@ export class Renderer {
     const level = arenaLevel(state);
     const size = level.arenaSize ? ` · ${level.arenaSize.toUpperCase()}` : '';
     ctx.fillText(level.name + size, STAGE.width / 2, STAGE.height / 2 + 56);
+    if (level.mechanicHint) {
+      ctx.font = '17px system-ui';
+      ctx.fillText(level.mechanicHint, STAGE.width / 2, STAGE.height / 2 + 86);
+    }
     ctx.textAlign = 'left';
   }
 
