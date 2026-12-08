@@ -5,6 +5,7 @@ import { LocalGame } from './localGame.js';
 import { NetClient } from './net.js';
 import { AudioManager } from './audio.js';
 import { Predictor } from './prediction.js';
+import { ChatPanel } from './chat.js';
 import { standingsForMode } from '/shared/modes.js';
 import { TICK_RATE } from '/shared/constants.js';
 import * as ui from './ui.js';
@@ -22,6 +23,7 @@ window.addEventListener('pointerdown', unlockAudio);
 
 // F1 toggles the hitbox debug overlay; F2 the net-stats overlay; M mute.
 window.addEventListener('keydown', (e) => {
+  if (chat.isOpen || e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
   if (e.code === 'F1') {
     e.preventDefault();
     renderer.toggleDebug();
@@ -63,8 +65,17 @@ let lastLobby = null;     // latest LOBBY_STATE, re-rendered when relevant
 let onlineLoop = null;    // rAF handle for the online render loop
 let releaseInputs = null; // online match: sends a "nothing held" input now
 let selfPos = { x: 640, y: 400 }; // own fighter position for mouse aim
+const chat = new ChatPanel({
+  onSend: text => net?.sendChat(text),
+  onTyping: typing => {
+    inputManager.suspended = typing;
+    inputManager.reset();
+    if (typing) releaseInputs?.();
+  },
+});
 
 function toMainMenu() {
+  chat.setEnabled(false);
   currentGame?.stop();
   currentGame = null;
   stopOnlineLoop();
@@ -122,6 +133,9 @@ function startOnlineFlow() {
   ui.showNamePrompt({
     onSubmit: async (name) => {
       net = new NetClient();
+      net.onWelcome = () => { chat.setInMatch(false);chat.setEnabled(true); };
+      net.onChat = message => chat.addMessage(message);
+      net.onChatHistory = messages => chat.setHistory(messages);
       net.onLobby = (lobby) => {
         lastLobby = lobby;
         if (uiMode === 'lobby') renderLobby();
@@ -130,6 +144,7 @@ function startOnlineFlow() {
       net.onMatchEnd = showOnlineResults;
       net.onError = (message) => alert(message);
       net.onClose = () => {
+        chat.setEnabled(false);
         if (uiMode !== 'menu') {
           ui.showMessage('DISCONNECTED', 'Lost connection to the server.');
           setTimeout(toMainMenu, 1500);
@@ -148,6 +163,7 @@ function startOnlineFlow() {
 
 function renderLobby() {
   if (!lastLobby || !net) return;
+  chat.setInMatch(false);
   ui.showLobby({
     players: lastLobby.players,
     hostId: lastLobby.hostId,
@@ -163,6 +179,7 @@ function renderLobby() {
 }
 
 function startOnlineMatch() {
+  chat.close();chat.setInMatch(true);
   renderer.playerLabels = { [net.yourId]: 'YOU' };
   uiMode = 'match';
   ui.clearUI();
@@ -286,6 +303,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function showOnlineResults(msg) {
+  chat.setInMatch(false);
   uiMode = 'results';
   stopOnlineLoop();
   ui.showResults({

@@ -10,6 +10,8 @@ export const MSG = {
   SELECT_COLOR: 'SELECT_COLOR',
   START_MATCH: 'START_MATCH',
   INPUT: 'INPUT',
+  CHAT: 'CHAT',
+  CHAT_HISTORY: 'CHAT_HISTORY',
   // Server → Client
   WELCOME: 'WELCOME',
   LOBBY_STATE: 'LOBBY_STATE',
@@ -27,6 +29,7 @@ export const setSettings = (settings) => ({ type: MSG.SET_SETTINGS, settings });
 export const selectColor = (colorId) => ({ type: MSG.SELECT_COLOR, colorId });
 export const startMatch = () => ({ type: MSG.START_MATCH });
 export const inputMsg = (seq, input) => ({ type: MSG.INPUT, seq, input });
+export const chatMsg = (text) => ({ type: MSG.CHAT, text });
 
 // Server → Client
 // version identifies the server's running code, so a page loaded from an

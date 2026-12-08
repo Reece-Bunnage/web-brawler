@@ -143,6 +143,12 @@ share the address with people you trust, and stop the server when you're done.
 
 ## Modes
 
+Online room chat works in the lobby and during matches: press **Enter** (or
+click **Chat**) to type, **Enter** to send, and **Esc** to cancel. Controls pause
+while typing. Messages use the sender's selected color; recent messages fade
+during play, and opening chat shows up to 40 messages. Messages are limited to
+160 characters with a half-second cooldown and are kept only in server memory.
+
 In the online lobby, choose a unique fighter/saber color under **Light Side**
 or **Dark Side**. Purple is Light Side and Yellow is Dark Side; your chosen
 side stays the same each team round. Player counts beside each heading help you balance the sides;

@@ -14,7 +14,7 @@ async function wait(check) {
 }
 const send = (c, type, extra = {}) => c.ws.send(JSON.stringify({type, ...extra}));
 async function connect(name) {
-  const c = { ws: new WebSocket('ws://127.0.0.1:' + port), id: null, lobby: null, snap: null, errors: [] };
+  const c = { ws: new WebSocket('ws://127.0.0.1:' + port), id: null, lobby: null, snap: null, errors: [], chat: [], history: [] };
   clients.push(c);
   c.ws.on('message', raw => {
     const m = JSON.parse(raw);
@@ -22,6 +22,8 @@ async function connect(name) {
     if(m.type === 'LOBBY_STATE') c.lobby=m;
     if(m.type === 'SNAPSHOT') c.snap=m;
     if(m.type === 'ERROR') c.errors.push(m.message);
+    if(m.type === 'CHAT') c.chat.push(m.message);
+    if(m.type === 'CHAT_HISTORY') c.history=m.messages;
   });
   await new Promise((resolve,reject)=>{c.ws.once('open',resolve);c.ws.once('error',reject)});
   send(c,'JOIN',{name});await wait(()=>c.id&&c.lobby);return c;
@@ -33,7 +35,12 @@ try {
     server.stdout.on('data', data=>{if(String(data).includes('listening')){clearTimeout(timer);resolve()}});
     server.stderr.on('data',data=>process.stderr.write(data));
   });
-  const alice=await connect('Alice'),bob=await connect('Bob'),casey=await connect('Casey');
+  const alice=await connect('Alice'),bob=await connect('Bob');
+  send(alice,'CHAT',{text:'Hello lobby!'});
+  await wait(()=>bob.chat.length===1&&alice.chat.length===1);
+  assert.equal(bob.chat[0].name,'Alice');assert.equal(bob.chat[0].text,'Hello lobby!');
+  const casey=await connect('Casey');
+  assert.equal(casey.history.at(-1).text,'Hello lobby!','late joiner receives lobby chat history');
   send(alice,'SET_MODE',{modeId:'saber'});await wait(()=>casey.lobby.modeId==='saber');
   send(bob,'SET_SETTINGS',{settings:{roundWins:10}});await sleep(80);
   assert.equal(bob.lobby.settings.roundWins,5,'guest cannot change settings');
@@ -54,5 +61,8 @@ try {
     assert.ok(bobView.isMaster);assert.equal(bobView.hp,200);assert.equal(bobView.throwsLeft,8);
     assert.ok(c.snap.fighters.filter(f=>f.id!==bob.id).every(f=>f.team==='light'));
   }
+  send(bob,'CHAT',{text:'Hello match!'});
+  await wait(()=>clients.every(c=>c.chat.at(-1)?.text==='Hello match!'));
+  assert.ok(clients.every(c=>c.chat.at(-1).color===colorFor('gold').color),'chat follows selected color');
   console.log('Online lobby: all clients received chosen rules, fixed arena, unique colors and persistent sides.');
 } finally { for(const c of clients)c.ws.close();server.kill(); }

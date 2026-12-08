@@ -15,6 +15,7 @@ const page = `<!doctype html><body style="margin:0;background:#0c101a;color:whit
 import { Renderer, interpolateSnapshots } from '/client/js/renderer.js';
 import { AudioManager } from '/client/js/audio.js';
 import { InputManager } from '/client/js/input.js';
+import { ChatPanel } from '/client/js/chat.js';
 import { createInitialState, stepGame } from '/shared/simulation.js';
 import { roundHighlightsFor } from '/shared/feedback.js';
 import { LEVELS } from '/shared/levels.js';
@@ -175,6 +176,44 @@ try {
   check(doc.querySelector('.panel').getBoundingClientRect().width<=390,'Lobby overflows narrow screen');
   frame.style.width='1280px';
   // Keep the full eight-player lobby in the visual preview.
+  const sent=[];
+  keys.attach(emoteCanvas);
+  const chat=new ChatPanel({onSend:text=>sent.push(text),onTyping:typing=>{keys.suspended=typing;keys.reset()}});
+  chat.setEnabled(true);chat.setInMatch(true);
+  window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyD',bubbles:true}));
+  check(keys.getInput(0).right,'Input fixture did not hold movement');
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}));
+  check(chat.isOpen&&document.activeElement===chat.input,'Enter did not focus chat');
+  check(!keys.getInput(0).right,'Opening chat left held movement active');
+  for(const code of ['KeyW','KeyF','Digit1','KeyQ','KeyE','ShiftLeft']) chat.input.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
+  emoteCanvas.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));
+  check(!Object.values(keys.getInput(0)).some(Boolean),'Typing or clicking chat leaked into game controls');
+  chat.input.value='Hello friends';chat.form.requestSubmit();
+  check(sent[0]==='Hello friends'&&!chat.isOpen&&!keys.suspended,'Send did not release chat focus');
+  chat.open();chat.input.value='cancel me';
+  chat.input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}));
+  check(!chat.isOpen&&chat.input.value===''&&sent.length===1,'Escape sent a message or failed to cancel');
+  chat.addMessage({name:'<img src=x>',text:'<script>bad<'+'/script>',color:'#4da6ff'});
+  check(!chat.log.querySelector('img,script')&&chat.log.textContent.includes('<script>'),'Chat rendered HTML');
+  chat.open();
+  chat.addMessage({name:'Bob',text:'Still here after ready changes',color:'#ff4040'});
+  chat.input.value='unfinished draft';lobbyUI.showLobby(lobbyArgs);
+  check(chat.input.value==='unfinished draft'&&chat.log.children.length===2,'Lobby update erased chat');
+  for(let i=0;i<50;i++)chat.addMessage({name:'Bob',text:'message '+i,color:'#ff4040'});
+  check(chat.log.children.length===40,'Client history grew beyond its cap');
+  chat.setEnabled(false);check(chat.element.hidden&&!keys.suspended&&chat.log.children.length===0,'Disconnect did not clear chat');
+  chat.element.remove();
+  const {ChatPanel:FrameChat}=await frame.contentWindow.eval("import('/js/chat.js')");
+  const previewChat=new FrameChat({onSend(){},onTyping(){}});
+  previewChat.setEnabled(true);
+  previewChat.addMessage({name:'Alice',text:'Ready for another duel?',color:'#4da6ff'});
+  previewChat.addMessage({name:'Bob',text:'That last parry was ridiculous 😂',color:'#ffe16a'});
+  previewChat.open();
+  frame.style.width='390px';
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  const chatBounds=previewChat.element.getBoundingClientRect();
+  check(chatBounds.left>=0&&chatBounds.right<=390,'Chat overflows narrow screen');
+  frame.style.width='1280px';
   const NativeContext=window.AudioContext;
   window.AudioContext=class extends OfflineAudioContext {constructor(){super(1,44100,44100)}resume(){return Promise.resolve()}};
   const cues=[{type:'saberBlock',parry:false},{type:'saberBlock',parry:true},{type:'saberClash'},
@@ -248,6 +287,9 @@ try {
   const screenshot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,
     clip:{x:0,y:0,width:1280,height:Math.ceil(metrics.cssContentSize.height),scale:1}});
   await writeFile(join(scratch,'feedback.png'),Buffer.from(screenshot.data,'base64'));
+  const frameBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('iframe').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
+  const chatShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:frameBounds.result.value});
+  await writeFile(join(scratch,'chat.png'),Buffer.from(chatShot.data,'base64'));
   console.log('Feedback Canvas and Web Audio checks passed. Screenshot: '+join(scratch,'feedback.png'));
   console.log(outcome.text.split('Canvas, snapshot, and offline audio checks passed. ')[1]??'');
 } finally {socket?.close();browser?.kill();server.close();}

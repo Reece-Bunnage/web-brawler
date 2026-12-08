@@ -2,7 +2,7 @@
 // sending (on change + ~30 Hz keepalive), and snapshot buffering for the
 // renderer's interpolation.
 
-import { MSG, encode, decode, join, ready, setMode, setSettings, selectColor, startMatch, inputMsg }
+import { MSG, encode, decode, join, ready, setMode, setSettings, selectColor, startMatch, inputMsg, chatMsg }
   from '/shared/protocol.js';
 import {
   SNAPSHOT_RATE, TICK_RATE, INTERP_MIN_MS, INTERP_MAX_MS, INTERP_GAP_MULT,
@@ -38,6 +38,9 @@ export class NetClient {
     this.onMatchEnd = null;
     this.onError = null;
     this.onClose = null;
+    this.onWelcome = null;
+    this.onChat = null;
+    this.onChatHistory = null;
   }
 
   connect() {
@@ -57,11 +60,18 @@ export class NetClient {
     switch (msg.type) {
       case MSG.WELCOME:
         this.yourId = msg.yourId;
+        this.onWelcome?.();
         // The server restarted since this page loaded, so its levels, rules
         // and assets may have changed: reload to pick up the new code.
         loadedVersion?.then((v) => {
           if (v && msg.version && v !== msg.version) location.reload();
         });
+        break;
+      case MSG.CHAT:
+        this.onChat?.(msg.message);
+        break;
+      case MSG.CHAT_HISTORY:
+        this.onChatHistory?.(msg.messages);
         break;
       case MSG.LOBBY_STATE:
         this.onLobby?.(msg);
@@ -114,6 +124,7 @@ export class NetClient {
   setMode(modeId) { this.send(setMode(modeId)); }
   setSettings(settings) { this.send(setSettings(settings)); }
   selectColor(colorId) { this.send(selectColor(colorId)); }
+  sendChat(text) { this.send(chatMsg(text)); }
   startMatch() { this.send(startMatch()); }
 
   // One seq-stamped input per local sim tick (60 Hz), driven by main.js's

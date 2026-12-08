@@ -45,6 +45,7 @@ export class InputManager {
     this.players = [emptyKeys(), emptyKeys()];
     this.mouse = { x: STAGE.width / 2, y: STAGE.height / 2, down: false, block: false };
     this.canvas = null;
+    this.suspended = false;
     this._onKey = this._onKey.bind(this);
   }
 
@@ -61,6 +62,7 @@ export class InputManager {
       this.mouse.y = world.y;
     });
     canvas.addEventListener('mousedown', (e) => {
+      if (this.suspended) return;
       if (e.button === 0) this.mouse.down = true;
       if (e.button === 2) this.mouse.block = true; // right button: hold to block
     });
@@ -78,6 +80,9 @@ export class InputManager {
   }
 
   _onKey(e) {
+    if (this.suspended || e.target?.closest?.('input, textarea, select, [contenteditable="true"]')) {
+      this.reset();return;
+    }
     const binding = this.bindings[e.code];
     if (!binding) return;
     e.preventDefault();

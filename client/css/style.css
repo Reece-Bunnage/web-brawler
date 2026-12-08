@@ -1,5 +1,21 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
+.chat { position: fixed; right: 12px; bottom: 14px; z-index: 40; width: min(310px, calc(100vw - 24px)); font: 13px system-ui; color: #eef0fa; pointer-events: none; }
+.chat[hidden], .chat-form[hidden] { display: none; }
+.chat.in-match { bottom: 100px; }
+.chat-toggle { display: block; margin-left: auto; border: 1px solid #49516e; border-radius: 6px; background: #171d2de8; color: #eef0fa; padding: 6px 12px; cursor: pointer; font: inherit; pointer-events: auto; }
+.chat-log { max-height: 165px; overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: thin; }
+.chat-message { padding: 5px 8px; background: #0c101bdb; line-height: 1.4; }
+.chat:not(.is-open) .chat-message:nth-last-child(n+5) { display: none; }
+.chat.in-match:not(.is-open) .chat-message { animation: chat-fade 9s forwards; }
+.chat.is-open { padding: 8px; background: #111726f5; border: 1px solid #49516e; border-radius: 8px; box-shadow: 0 8px 24px #0006; pointer-events: auto; }
+.chat-form { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 6px; }
+.chat-form input { min-width: 0; padding: 8px; border-radius: 5px; border: 1px solid #5b6d9c; background: #1d263a; color: white; font: inherit; }
+.chat-form button { padding: 6px 10px; border: 1px solid #6b86df; border-radius: 5px; background: #3856c4; color: white; cursor: pointer; }
+.chat-form small { grid-column: 1 / -1; color: #adb7d2; font-size: 11px; }
+@keyframes chat-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chat.in-match:not(.is-open) .chat-message { animation-timing-function: steps(1, end); } }
+
 .lobby-panel { width: min(720px, calc(100vw - 24px)); }
 .lobby-settings, .color-picker { width: 100%; }
 .lobby-settings h2, .color-picker h2 { font-size: 17px; margin-bottom: 10px; }
@@ -8,7 +24,6 @@
 .color-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
 .color-group { border: 1px solid #424a67; border-radius: 8px; padding: 10px; min-width: 0; }
 .color-group legend { font-size: 14px; font-weight: 700; padding: 0 5px; }
-.color-group:last-child { grid-column: 1 / -1; }
 .color-options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .color-option { font: inherit; font-size: 12px; color: #e8e8ec; background: #202536; border: 2px solid transparent; border-radius: 6px; padding: 7px 3px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .color-option[aria-pressed="true"] { border-color: var(--swatch); background: #303850; }

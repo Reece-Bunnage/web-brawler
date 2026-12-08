@@ -6,6 +6,7 @@ import { MODE_IDS, getMode } from '../shared/modes.js';
 import { GameServer } from './gameServer.js';
 import { MAX_PLAYERS } from '../shared/constants.js';
 import { PLAYER_COLORS, canFormTeams, colorFor, normalizeSettings } from '../shared/lobby.js';
+import { cleanChatText, CHAT_COOLDOWN_MS, CHAT_HISTORY_LIMIT } from '../shared/chat.js';
 
 export class Room {
   constructor({ version = null } = {}) {
@@ -17,6 +18,8 @@ export class Room {
     this.modeId = 'classic';    // host-selected game mode for the next match
     this.settings = normalizeSettings();
     this.game = null;           // GameServer while a match is running
+    this.chatHistory = [];
+    this.nextChatId = 1;
   }
 
   addConnection(socket) {
@@ -38,6 +41,18 @@ export class Room {
     if (!player) return; // must JOIN first
 
     switch (msg.type) {
+      case MSG.CHAT: {
+        const text = cleanChatText(msg.text);
+        const now = performance.now();
+        if (!text || now - (player.lastChatAt ?? -Infinity) < CHAT_COOLDOWN_MS) break;
+        player.lastChatAt = now;
+        const message = { id: this.nextChatId++, playerId: player.id, name: player.name,
+          color: colorFor(player.colorId).color, text };
+        this.chatHistory.push(message);
+        if (this.chatHistory.length > CHAT_HISTORY_LIMIT) this.chatHistory.shift();
+        this.broadcast({ type: MSG.CHAT, message });
+        break;
+      }
       case MSG.READY:
         if (!this.game) {
           player.ready = Boolean(msg.ready);
@@ -102,6 +117,7 @@ export class Room {
     if (!this.hostId) this.hostId = id; // first joiner hosts
 
     socket.send(encode(welcome(id, this.version)));
+    socket.send(encode({ type: MSG.CHAT_HISTORY, messages: this.chatHistory }));
     this.broadcastLobby();
     console.log(`[room] ${name} joined as ${id} (${this.players.size} players)`);
   }
