@@ -147,9 +147,9 @@ try {
     settings:{roundWins:10,teams:'always',map:SABER_MAPS[0].id},onReady(){},onStart(){},onModeChange(){},
     onColorChange(id){pickedColor=id},onSettingsChange(value){pickedSettings=value}};
   lobbyUI.showLobby({...lobbyArgs,players:lobbyPlayers.slice(0,2)});
-  check(doc.querySelectorAll('.color-group').length===3,'Missing side groups');
+  check(doc.querySelectorAll('.color-group').length===2,'Missing side groups');
   check(doc.querySelector('.color-group legend').textContent.includes('Light Side'),'Missing Light Side heading');
-  check(doc.querySelector('[aria-label="Yellow, Random Side"]') && doc.querySelector('[aria-label="Purple, Random Side"]'), 'Missing random colors');
+  check(doc.querySelector('[aria-label="Yellow, Dark Side"]') && doc.querySelector('[aria-label="Purple, Light Side"]'), 'Incorrect Yellow/Purple sides');
   const green=doc.querySelector('[aria-label="Green, Light Side"]');green.click();
   check(pickedColor==='green','Color selection does not send selected ID');
   check(doc.querySelector('[aria-label^="Red, Dark Side"]').disabled,'Taken color not disabled');
@@ -158,6 +158,18 @@ try {
   lobbyUI.showLobby({...lobbyArgs,yourId:'p1'});
   check(Array.from(doc.querySelectorAll('.setting-row select')).every(s=>s.disabled),'Guest can edit host settings');
   lobbyUI.showLobby(lobbyArgs);
+  let lobbyPanel=doc.querySelector('.lobby-panel');
+  const readyControl=doc.querySelector('[data-lobby-control="ready"]');
+  readyControl.focus({preventScroll:true});
+  lobbyPanel.scrollTop=180;
+  const savedScroll=lobbyPanel.scrollTop;
+  check(savedScroll>0,'Lobby scroll regression requires overflowing content');
+  lobbyUI.showLobby({...lobbyArgs,players:lobbyPlayers.map(p=>p.id==='p1'?{...p,ready:!p.ready}:p)});
+  lobbyPanel=doc.querySelector('.lobby-panel');
+  check(Math.abs(lobbyPanel.scrollTop-savedScroll)<2,'Ready update jumped lobby to the top');
+  check(doc.activeElement?.dataset.lobbyControl==='ready','Ready update lost keyboard focus');
+  lobbyUI.showLobby({...lobbyArgs,players:lobbyPlayers.map(p=>p.id==='p1'?{...p,colorId:'orange'}:p)});
+  check(Math.abs(doc.querySelector('.lobby-panel').scrollTop-savedScroll)<2,'Color update jumped lobby to the top');
   frame.style.width='390px';
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   check(doc.querySelector('.panel').getBoundingClientRect().width<=390,'Lobby overflows narrow screen');

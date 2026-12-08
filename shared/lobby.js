@@ -8,8 +8,8 @@ export const PLAYER_COLORS = [
   { id: 'crimson', name: 'Crimson', color: '#ff6696', side: 'dark' },
   { id: 'cyan', name: 'Cyan', color: '#69e5ff', side: 'light' },
   { id: 'orange', name: 'Orange', color: '#ff993e', side: 'dark' },
-  { id: 'gold', name: 'Yellow', color: '#ffe16a', side: 'random' },
-  { id: 'purple', name: 'Purple', color: '#bf86ff', side: 'random' },
+  { id: 'purple', name: 'Purple', color: '#bf86ff', side: 'light' },
+  { id: 'gold', name: 'Yellow', color: '#ffe16a', side: 'dark' },
 ];
 export const colorFor = id => PLAYER_COLORS.find(c => c.id === id);
 export function canFormTeams(players) {

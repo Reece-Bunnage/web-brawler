@@ -110,6 +110,10 @@ export function showNamePrompt({ onSubmit }) {
 // Re-rendered from authoritative lobby state so everyone sees the same picks.
 export function showLobby({ players, hostId, yourId, modeId = 'classic', settings,
   onReady, onStart, onModeChange, onSettingsChange, onColorChange }) {
+  const previousPanel = root.querySelector('.lobby-panel');
+  const scrollTop = previousPanel?.scrollTop ?? 0;
+  const focusedControl = previousPanel?.contains(document.activeElement)
+    ? document.activeElement.dataset.lobbyControl : null;
   const you = players.find((p) => p.id === yourId);
   const isHost = hostId === yourId;
   const box = panel('LOBBY');
@@ -121,6 +125,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
   modeRow.appendChild(el('span', 'lobby-name', 'Mode'));
   if (isHost) {
     const select = el('select', 'mode-select');
+    select.dataset.lobbyControl = 'mode';
     for (const id of MODE_IDS) {
       const opt = el('option', null, MODES[id].name);
       opt.value = id;
@@ -147,6 +152,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
       const label = el('label', 'setting-row');
       label.appendChild(el('span', null, title));
       const select = el('select', 'mode-select');
+      select.dataset.lobbyControl = key;
       select.setAttribute('aria-label', title);
       select.disabled = !isHost;
       for (const [value, text] of options) {
@@ -156,14 +162,14 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
       select.onchange = () => onSettingsChange?.({ ...settings, [key]: key === 'roundWins' ? Number(select.value) : select.value });
       label.appendChild(select);section.appendChild(label);
     }
-    section.appendChild(el('p', 'hint', 'The host chooses settings. Setting or color changes reset ready checks.'));
+    section.appendChild(el('p', 'hint', 'Rule changes reset everyone’s ready check. Color changes only unready the player changing color.'));
     box.appendChild(section);
   }
 
   const picker = el('div', 'color-picker');
   picker.appendChild(el('h2', null, 'Choose your color'));
   const groups = el('div', 'color-groups');
-  const labels = { light: 'Light Side', dark: 'Dark Side', random: 'Random Side' };
+  const labels = { light: 'Light Side', dark: 'Dark Side' };
   for (const side of Object.keys(labels)) {
     const group = el('fieldset', 'color-group');
     const count = players.filter(p => colorFor(p.colorId)?.side === side).length;
@@ -173,6 +179,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
       const owner = players.find(p => p.colorId === color.id);
       const selected = you?.colorId === color.id;
       const button = el('button', 'color-option');
+      button.dataset.lobbyControl = 'color-' + color.id;
       button.style.setProperty('--swatch', color.color);
       button.setAttribute('aria-label', `${color.name}, ${labels[side]}${owner && !selected ? ', taken by ' + owner.name : ''}`);
       button.setAttribute('aria-pressed', String(selected));
@@ -186,13 +193,13 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     group.appendChild(colors);groups.appendChild(group);
   }
   picker.appendChild(groups);
-  picker.appendChild(el('p', 'hint', 'Your color sets your fighter and saber color. Yellow and Purple roll a new side each team round.'));
+  picker.appendChild(el('p', 'hint', 'Your color sets your fighter, saber and team side. Purple fights for Light; Yellow fights for Dark.'));
   box.appendChild(picker);
   const bothSides = canFormTeams(players);
   if (modeId === 'saber' && settings.teams !== 'off') box.appendChild(el('p', 'hint',
     bothSides ? 'Mixed teams start at 3 players. With an odd player count, the smaller side gets a Master.'
-      : settings.teams === 'always' ? 'Pick a Random Side color or choose colors from both sides.'
-        : 'Team rounds need both sides or a Random Side player.'));
+      : settings.teams === 'always' ? 'Choose at least one color from each side to start a team match.'
+        : 'Choose colors from both sides for team rounds.'));
 
   const list = el('div', 'lobby-list');
   players.forEach((p, i) => {
@@ -209,11 +216,13 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
   box.appendChild(list);
 
   const ready = el('button', 'btn', you?.ready ? 'Unready' : 'Ready');
+  ready.dataset.lobbyControl = 'ready';
   ready.onclick = () => onReady(!you.ready);
   box.appendChild(ready);
 
   if (isHost) {
     const start = el('button', 'btn btn-primary', 'Start Match');
+    start.dataset.lobbyControl = 'start';
     const minimum = getMode(modeId).minPlayers ?? 2;
     start.disabled = !(players.length >= minimum && players.every((p) => p.ready))
       || (modeId === 'saber' && settings.teams === 'always' && !bothSides);
@@ -223,4 +232,10 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
   } else {
     box.appendChild(el('p', 'hint', 'Waiting for the host to start…'));
   }
+  if (focusedControl) {
+    const control = [...box.querySelectorAll('[data-lobby-control]')]
+      .find(node => node.dataset.lobbyControl === focusedControl);
+    if (control && !control.disabled) control.focus({ preventScroll: true });
+  }
+  box.scrollTop = scrollTop;
 }

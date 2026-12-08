@@ -143,15 +143,17 @@ share the address with people you trust, and stop the server when you're done.
 
 ## Modes
 
-In the online lobby, choose a unique fighter/saber color under **Light Side**, **Dark Side**, or **Random Side**. Random colors keep their appearance and fill an empty side if needed. Player counts beside each heading help you balance the sides;
+In the online lobby, choose a unique fighter/saber color under **Light Side**
+or **Dark Side**. Purple is Light Side and Yellow is Dark Side; your chosen
+side stays the same each team round. Player counts beside each heading help you balance the sides;
 uneven teams are allowed. Colors stay selected for rematches.
 
 For Saber Duel, the host can select **first to 5 or 10**, **mixed rounds**,
 **free-for-all only**, or **Light vs Dark every round**, and **rotating arenas**
 or a fixed saber arena. Mixed rounds can become team rounds with 3+ players
 when both sides are represented. Team-only matches require someone on each
-side. Changing settings or colors clears ready checks so everyone can review
-the choices before starting.
+side. Rule changes clear everyone’s ready check; changing color only unreadies
+the player making that change.
 
 - **Local** — two players share one keyboard in one browser. No network
   involved at all (the sim runs in the page), so it's also the quickest way to

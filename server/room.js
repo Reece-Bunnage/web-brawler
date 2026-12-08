@@ -45,7 +45,7 @@ export class Room {
         }
         break;
       case MSG.SET_MODE:
-        if (player.id === this.hostId && !this.game && MODE_IDS.includes(msg.modeId)) {
+        if (player.id === this.hostId && !this.game && MODE_IDS.includes(msg.modeId) && msg.modeId !== this.modeId) {
           this.modeId = msg.modeId;
           for (const p of this.players.values()) p.ready = false;
           this.broadcastLobby();
@@ -53,19 +53,22 @@ export class Room {
         break;
       case MSG.SET_SETTINGS:
         if (player.id === this.hostId && !this.game && this.modeId === 'saber') {
-          this.settings = normalizeSettings({ ...this.settings, ...msg.settings });
+          const settings = normalizeSettings({ ...this.settings, ...msg.settings });
+          if (JSON.stringify(settings) === JSON.stringify(this.settings)) break;
+          this.settings = settings;
           for (const p of this.players.values()) p.ready = false;
           this.broadcastLobby();
         }
         break;
       case MSG.SELECT_COLOR:
         if (!this.game && colorFor(msg.colorId)) {
+          if (player.colorId === msg.colorId) break;
           if ([...this.players.values()].some(p => p.id !== player.id && p.colorId === msg.colorId)) {
             this.sendTo(player.id, errorMsg('That color is already taken.'));
             break;
           }
           player.colorId = msg.colorId;
-          for (const p of this.players.values()) p.ready = false;
+          player.ready = false;
           this.broadcastLobby();
         }
         break;
@@ -118,7 +121,7 @@ export class Room {
 
     if (this.modeId === 'saber' && this.settings.teams === 'always'
       && !canFormTeams(players)) {
-      this.sendTo(player.id, errorMsg('Team matches need at least one player on each side. Choose colors from both sides or use a random-side color.'));
+      this.sendTo(player.id, errorMsg('Team matches need at least one player on each side. Choose colors from both sides.'));
       return;
     }
     this.game = new GameServer(this, players.map((p) => ({

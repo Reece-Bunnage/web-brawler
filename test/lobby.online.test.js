@@ -38,9 +38,9 @@ try {
   send(bob,'SET_SETTINGS',{settings:{roundWins:10}});await sleep(80);
   assert.equal(bob.lobby.settings.roundWins,5,'guest cannot change settings');
   send(alice,'SET_SETTINGS',{settings:{roundWins:10,teams:'always',map:SABER_MAPS[2].id}});
-  send(bob,'SELECT_COLOR',{colorId:'purple'});
-  await wait(()=>clients.every(c=>c.lobby.settings.roundWins===10&&c.lobby.players.find(p=>p.id===bob.id)?.colorId==='purple'));
-  send(casey,'SELECT_COLOR',{colorId:'purple'});await wait(()=>casey.errors.length);
+  send(bob,'SELECT_COLOR',{colorId:'gold'});
+  await wait(()=>clients.every(c=>c.lobby.settings.roundWins===10&&c.lobby.players.find(p=>p.id===bob.id)?.colorId==='gold'));
+  send(casey,'SELECT_COLOR',{colorId:'gold'});await wait(()=>casey.errors.length);
   assert.equal(casey.lobby.players.find(p=>p.id===casey.id).colorId,'green','taken color stays unique');
   for(const c of clients)send(c,'READY',{ready:true});
   await wait(()=>alice.lobby.players.every(p=>p.ready));
@@ -50,7 +50,7 @@ try {
     assert.equal(LEVELS[c.snap.levelIndex].id,SABER_MAPS[2].id);
     assert.equal(c.snap.teamRound,true);
     const bobView=c.snap.fighters.find(f=>f.id===bob.id);
-    assert.equal(bobView.color,colorFor('purple').color);assert.equal(bobView.team,'dark');
+    assert.equal(bobView.color,colorFor('gold').color);assert.equal(bobView.team,'dark');
     assert.ok(bobView.isMaster);assert.equal(bobView.hp,200);assert.equal(bobView.throwsLeft,8);
     assert.ok(c.snap.fighters.filter(f=>f.id!==bob.id).every(f=>f.team==='light'));
   }
