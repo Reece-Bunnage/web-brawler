@@ -74,21 +74,21 @@ side becomes the **Master**. Both ends of their saber strike, they have 200 HP
 and eight throws, and credited kills refill all eight. The role resets next round.
 
 **Master Duel · 1v1** is available locally and online. Pick a class in the lobby
-or the local class menu. Each has 200 HP and eight ordinary throws. Press **R**
-for your ability (local P2: **NumPad 0**); the HUD shows its cooldown.
+or the local class menu. Each has 200 HP and eight throws. Class traits are
+always available through the normal guard and throw controls.
 
-| Class | Saber style | Ability |
+| Class | Saber style | Base trait |
 |---|---|---|
-| Duelist | Single saber | Riposte: a 0.4-second frontal parry; success gives your next slash half recovery for two seconds. 5-second cooldown. |
-| Twinblade | Two separate sabers | Split Throw: a free single-saber throw while retaining the other for attacks and blocks. 6-second cooldown. Ordinary Q throws both and costs a charge. |
-| Sentinel | Double-bladed staff | Deflecting Spin: returns thrown sabers from all directions for one second. Melee still hits. 7-second cooldown. |
+| Duelist | Single saber | Riposte: a wider 0.4-second parry window on normal guards; success gives your next slash half recovery for two seconds. |
+| Twinblade | Two separate sabers | Split Throw: Q throws one saber while retaining the other for attacks and blocks. Each throw costs one charge; catch it before throwing again. |
+| Sentinel | Double-bladed staff | Deflecting Spin: while guarding, returns thrown sabers from all directions. Melee from behind still hits; normal guard exhaustion applies. |
 
-Health, throws and ability cooldowns reset each round; class selections persist for
+Health and throws reset each round; class selections persist for
 rematches. Color has no effect on teams in this mode. Hosts can choose an
 arena and a first-to-five or first-to-ten match.
 
 In both saber modes, two thrown sabers that collide spark and return to their
-owners. Ordinary Q throws cost one charge; Twinblade's ability uses its cooldown instead.
+owners. Each Q throw costs one charge.
 
 Sabers can also **block**: hold right-click (online) and any swing, punch or
 thrown saber coming from the side you face is stopped, without knockback. Blocking in the first 200 ms of guard

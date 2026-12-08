@@ -208,7 +208,7 @@ export class Renderer {
   // one-shot visual effects.
   addEvent(ev) {
     switch (ev.type) {
-      case 'masterAbility':
+      case 'classCue':
         this.effects.push({ type: 'combatCue', text: ev.text.toUpperCase(), color: '#b4e9ff', x: ev.x, y: ev.y - 44, age: 0, life: 42 });
         break;
       case 'shot': {
@@ -954,7 +954,7 @@ export class Renderer {
     ctx.restore();
 
     // HP bar + name above the head.
-    if (f.masterClassId && (f.abilityFrames > 0 || f.riposteFrames > 0)) {
+    if (f.masterClassId && ((f.masterClassId === 'sentinel' && f.blocking) || f.riposteFrames > 0)) {
       ctx.save();ctx.strokeStyle = f.riposteFrames > 0 ? '#ffe780' : '#a1e7ff';ctx.lineWidth = 3;
       ctx.beginPath();
       const spin = f.masterClassId === 'sentinel';
@@ -1073,7 +1073,7 @@ export class Renderer {
     const ease = t * t * (3 - 2 * t);
     const reach = Math.sin(Math.PI * ease);
     const tilt = Math.sin(aim);
-    const angle = f.masterClassId === 'sentinel' && f.abilityFrames > 0 ? (masterClass('sentinel').duration - f.abilityFrames) * 0.45
+    const angle = f.masterClassId === 'sentinel' && f.blocking ? (f.blockFrames ?? 0) * 0.45
       : f.blocking ? face * -1.43
       : face * (-1.36 + tilt * 0.38 + Math.PI * ease);
     const x = face * (18 + 4 * reach);
@@ -1346,7 +1346,6 @@ export class Renderer {
       if (p.doubleBlade) drawStaffTrails(ctx, color, 0.62);
       ctx.translate(p.doubleBlade ? -4 : -28, 0);
       drawGunShape(ctx, 'saber', color, p.doubleBlade);
-      if (p.twinBlade) { ctx.translate(0, 10);drawGunShape(ctx, 'saber', color); }
       ctx.restore();
       return;
     }
@@ -1600,11 +1599,10 @@ export class Renderer {
       const y = STAGE.height - 74;
       if (f.masterClassId) {
         const cls = masterClass(f.masterClassId);
-        const wait = Math.ceil((f.abilityCooldown ?? 0) / TICK_RATE);
         ctx.fillStyle = 'rgba(10,12,20,0.85)';ctx.fillRect(x + 8, y - 29, slotW - 16, 26);
-        ctx.fillStyle = wait ? '#b4bdd3' : '#a6edff';ctx.font = '11px system-ui';
-        const key = this.playerLabels[f.id] === 'P2' ? 'Num0' : 'R';
-        ctx.fillText(`${key}: ${cls.ability} · ${wait ? wait + 's' : f.saberOut ? 'Catch saber' : 'READY'}`, x + 14, y - 12);
+        ctx.fillStyle = '#a6edff';ctx.font = '11px system-ui';
+        const control = cls.control === 'Q' && this.playerLabels[f.id] === 'P2' ? ',' : cls.control;
+        ctx.fillText(`${cls.passive} · ${control}`, x + 14, y - 12);
       }
 
       ctx.fillStyle = 'rgba(10, 12, 20, 0.75)';

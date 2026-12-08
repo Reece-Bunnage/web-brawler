@@ -112,8 +112,7 @@ try {
     const s=createInitialState([{id:'a',classId:id},{id:'b',classId:id}],7,null,'master');
     s.phase='playing';s.tick=16;
     Object.values(s.fighters).forEach((f,i)=>{f.x=340+i*300;f.y=400;f.onGround=true;});
-    s.fighters.a.abilityFrames=id==='sentinel'?35:id==='duelist'?20:0;
-    s.fighters.a.abilityCooldown=200;
+    s.fighters.a.blocking=id!=='twinblade';s.fighters.a.blockFrames=20;
     if(id==='twinblade'){s.fighters.a.splitSaberOut=true;s.fighters.a.saberOut=true;}
     const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';classGrid.append(c);
     const r=new Renderer(c);r.playerLabels={a:'YOU'};r.draw(s);

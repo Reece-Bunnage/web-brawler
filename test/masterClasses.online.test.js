@@ -20,17 +20,17 @@ try {
   for(const c of clients)send(c,'READY',{ready:true});await wait(()=>a.lobby.players.every(p=>p.ready));
   send(a,'START_MATCH');await wait(()=>clients.every(c=>c.snapshots.at(-1)?.phase==='playing'));
   const before=b.snapshots.length;
-  for(const c of clients)send(c,'INPUT',{seq:c.seq++,input:{ability:true,aimX:c===a?1:-1}});
+  for(const c of clients)send(c,'INPUT',{seq:c.seq++,input:{throw:c===a,block:c===b,aimX:c===a?1:-1}});
   await wait(()=>clients.every(c=>c.snapshots.some(s=>s.fighters.find(f=>f.id===a.id)?.splitSaberOut)));
   for(const c of clients){
     const snapshot=c.snapshots.findLast(s=>s.fighters.find(f=>f.id===a.id)?.splitSaberOut);
     const twin=snapshot.fighters.find(f=>f.id===a.id),staff=snapshot.fighters.find(f=>f.id===b.id);
-    assert.equal(twin.masterClassId,'twinblade');assert.equal(twin.weaponId,'saber');assert.equal(twin.throwsLeft,8);assert.ok(twin.abilityCooldown>0);
-    assert.equal(staff.masterClassId,'sentinel');assert.ok(staff.abilityFrames>0);
+    assert.equal(twin.masterClassId,'twinblade');assert.equal(twin.weaponId,'saber');assert.equal(twin.throwsLeft,7);
+    assert.equal(staff.masterClassId,'sentinel');assert.ok(staff.blocking);
     assert.ok(snapshot.projectiles.some(p=>p.ownerId===a.id&&!p.doubleBlade));
   }
   assert.ok(b.snapshots.length>before,'observer continues receiving snapshots');
   for(const c of clients)send(c,'INPUT',{seq:c.seq++,input:{}});
   await wait(()=>b.snapshots.at(-1)?.fighters.find(f=>f.id===a.id)?.saberOut===false);
-  console.log('Master online: class picks, split ownership, spin, cooldowns and return visible on both clients.');
+  console.log('Master online: class picks, passive split throws, guard spin and return visible on both clients.');
 } finally {for(const c of clients)c.ws.close();server.kill()}

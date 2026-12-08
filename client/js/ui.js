@@ -67,7 +67,7 @@ export function showMasterClassSelect({ onStart, onBack }) {
     select.value = 'sentinel';picks.push(select);label.appendChild(select);box.appendChild(label);
   }
   for (const cls of Object.values(MASTER_CLASSES)) box.appendChild(el('p', 'hint', `${cls.name}: ${cls.description}`));
-  box.appendChild(el('p', 'hint', 'Abilities: P1 R · P2 NumPad 0. Each class has 200 HP and eight throws.'));
+  box.appendChild(el('p', 'hint', 'Class traits use your normal guard and throw controls. Each class has 200 HP and eight throws.'));
   const start = el('button', 'btn btn-primary', 'Start Duel');start.onclick = () => onStart(picks.map(select => select.value));
   const back = el('button', 'btn', 'Back');back.onclick = onBack;box.append(start, back);
 }
@@ -195,7 +195,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     }
     select.onchange = () => onClassChange?.(select.value);label.appendChild(select);box.appendChild(label);
     const cls = masterClass(you?.classId);
-    box.appendChild(el('p', 'hint', `${cls.description} ${cls.cooldown / 60}s cooldown. Both players can choose the same class.`));
+    box.appendChild(el('p', 'hint', `${cls.description} Both players can choose the same class.`));
   }
   const picker = el('div', 'color-picker');
   picker.appendChild(el('h2', null, 'Choose your color'));
