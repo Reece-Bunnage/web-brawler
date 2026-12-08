@@ -208,6 +208,14 @@ export class Renderer {
   // one-shot visual effects.
   addEvent(ev) {
     switch (ev.type) {
+      case 'forceWindup':
+      case 'forceImpact':
+        this.effects.push({ type: 'combatCue', text: ev.text.toUpperCase(), color: '#a4eaff', x: ev.x, y: ev.y - 48, age: 0, life: 32 });
+        break;
+      case 'forceCast':
+        this.effects.push({ ...ev, type: 'forceWave', age: 0, life: 22 });
+        if (ev.power !== 'leap') this.addShake(3);
+        break;
       case 'classCue':
         this.effects.push({ type: 'combatCue', text: ev.text.toUpperCase(), color: '#b4e9ff', x: ev.x, y: ev.y - 44, age: 0, life: 42 });
         break;
@@ -954,6 +962,13 @@ export class Renderer {
     ctx.restore();
 
     // HP bar + name above the head.
+    if (f.forceFrames > 0 && f.masterClassId) {
+      const power = masterClass(f.masterClassId).force;
+      const angle = Math.atan2(f.forceAimY ?? 0, f.forceAimX ?? f.facing);
+      ctx.save();ctx.strokeStyle = '#a4eaff';ctx.lineWidth = 2;
+      ctx.beginPath();ctx.arc(f.x, f.y, 24 + (1 - f.forceFrames / power.windup) * 15, 0, Math.PI * 2);ctx.stroke();
+      line(ctx, f.x, f.y, f.x + Math.cos(angle) * 55, f.y + Math.sin(angle) * 55);ctx.restore();
+    }
     if (f.masterClassId && ((f.masterClassId === 'sentinel' && f.blocking) || f.riposteFrames > 0)) {
       ctx.save();ctx.strokeStyle = f.riposteFrames > 0 ? '#ffe780' : '#a1e7ff';ctx.lineWidth = 3;
       ctx.beginPath();
@@ -1414,6 +1429,15 @@ export class Renderer {
     for (const e of this.effects) {
       const t = e.age / e.life;
       switch (e.type) {
+        case 'forceWave': {
+          ctx.save();ctx.globalAlpha = 1 - t;ctx.strokeStyle = '#a4eaff';ctx.lineWidth = 4 * (1 - t) + 1;
+          const radius = Math.max(4, e.radius * (e.power === 'pull' ? 1 - t : t));
+          const angle = Math.atan2(e.aimY, e.aimX);
+          ctx.beginPath();
+          if (e.power === 'leap') ctx.ellipse(e.x, e.y + 24, radius, radius * 0.25, 0, 0, Math.PI * 2);
+          else ctx.arc(e.x, e.y, radius, angle - 1.1, angle + 1.1);
+          ctx.stroke();ctx.restore();break;
+        }
         case 'saberDeath': {
           ctx.save();
           ctx.globalAlpha = (1 - t) ** 2;
@@ -1599,10 +1623,14 @@ export class Renderer {
       const y = STAGE.height - 74;
       if (f.masterClassId) {
         const cls = masterClass(f.masterClassId);
-        ctx.fillStyle = 'rgba(10,12,20,0.85)';ctx.fillRect(x + 8, y - 29, slotW - 16, 26);
+        ctx.fillStyle = 'rgba(10,12,20,0.85)';ctx.fillRect(x + 8, y - 52, slotW - 16, 49);
         ctx.fillStyle = '#a6edff';ctx.font = '11px system-ui';
         const control = cls.control === 'Q' && this.playerLabels[f.id] === 'P2' ? ',' : cls.control;
         ctx.fillText(`${cls.passive} · ${control}`, x + 14, y - 12);
+        const wait = Math.ceil((f.forceCooldown ?? 0) / TICK_RATE);
+        const key = this.playerLabels[f.id] === 'P2' ? 'Num0' : 'R';
+        ctx.fillStyle = wait ? '#aeb8cf' : '#a4eaff';
+        ctx.fillText(`${key}: ${cls.force.name} · ${f.forceFrames > 0 ? 'CASTING' : wait ? wait + 's' : 'READY'}`, x + 14, y - 34);
       }
 
       ctx.fillStyle = 'rgba(10, 12, 20, 0.75)';

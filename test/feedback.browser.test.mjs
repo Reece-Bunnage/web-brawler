@@ -106,6 +106,9 @@ try {
   keys._onKey(new KeyboardEvent('keydown',{code:'Numpad1'}));
   check(keys.getInput(1).emote&&!keys.getInput(0).emote,'P2 emote binding leaked to P1');
   keys.reset();check(!keys.getInput(1).emote,'Blur reset left emote held');
+  keys._onKey(new KeyboardEvent('keydown',{code:'KeyR'}));
+  check(keys.getMouseAimInput(0,0).force&&keys.getInput(0).force,'Force power missing from P1 input');
+  keys._onKey(new KeyboardEvent('keydown',{code:'Numpad0'}));check(keys.getInput(1).force,'P2 Force binding missing');keys.reset();
   Object.values(state.fighters).forEach(f=>f.emoteFrames=0);
   const classGrid=document.createElement('div');classGrid.style.cssText='display:flex;flex-wrap:wrap';document.body.append(classGrid);
   for(const id of Object.keys(MASTER_CLASSES)){
@@ -113,9 +116,12 @@ try {
     s.phase='playing';s.tick=16;
     Object.values(s.fighters).forEach((f,i)=>{f.x=340+i*300;f.y=400;f.onGround=true;});
     s.fighters.a.blocking=id!=='twinblade';s.fighters.a.blockFrames=20;
+    s.fighters.b.forceFrames=3;s.fighters.b.forceCooldown=240;s.fighters.b.forceAimX=-1;s.fighters.b.forceAimY=0;
     if(id==='twinblade'){s.fighters.a.splitSaberOut=true;s.fighters.a.saberOut=true;}
     const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';classGrid.append(c);
-    const r=new Renderer(c);r.playerLabels={a:'YOU'};r.draw(s);
+    const r=new Renderer(c);r.playerLabels={a:'YOU'};
+    r.addEvent({type:'forceCast',power:MASTER_CLASSES[id].force.id,x:340,y:400,aimX:1,aimY:0,radius:MASTER_CLASSES[id].force.range??80});
+    r.draw(s);
     const snap={...s,fighters:Object.values(s.fighters)};
     check(interpolateSnapshots(snap,snap,0.5).fighters.a.masterClassId===id,'Class disappeared in interpolation');
   }
@@ -243,6 +249,7 @@ try {
   window.AudioContext=class extends OfflineAudioContext {constructor(){super(1,44100,44100)}resume(){return Promise.resolve()}};
   const cues=[{type:'saberBlock',parry:false},{type:'saberBlock',parry:true},{type:'saberClash'},
     {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberSwing'},{type:'saberThrow'},{type:'saberCatch'},
+    {type:'forceWindup'},{type:'forceCast',power:'pull'},{type:'forceCast',power:'push'},
     {type:'saberSwing',weaponId:'katana'},{type:'saberClash',weaponId:'katana'},
     {type:'saberBlock',weaponId:'katana',parry:false}];
   const samples=[];

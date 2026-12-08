@@ -87,6 +87,16 @@ Health and throws reset each round; class selections persist for
 rematches. Color has no effect on teams in this mode. Hosts can choose an
 arena and a first-to-five or first-to-ten match.
 
+Master Duel also has **Force powers on R** (local P2: **NumPad 0**), with their
+own cooldown shown in the HUD. Duelist gets **Force Pull** (6 seconds), Twinblade
+gets **Force Leap** (5 seconds), and Sentinel gets **Force Push** (6 seconds).
+Pull and Push affect opponents in a cone along your aim, deal no direct damage,
+and are blocked by solid walls. Guard toward the caster to resist most of the
+impulse. Leap launches upward and toward your aim without invulnerability or
+refilling normal jumps. A brief visible wind-up prevents attacking or guarding;
+taking a hit interrupts the cast and still spends the cooldown. All powers
+recharge fully at the start of each round. The class traits above still apply.
+
 In both saber modes, two thrown sabers that collide spark and return to their
 owners. Each Q throw costs one charge.
 

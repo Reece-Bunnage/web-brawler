@@ -27,7 +27,8 @@ import {
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
 import { blastBounds, levelPool, LEVELS } from './levels.js';
 import { canFormTeams, colorFor, normalizeSettings } from './lobby.js';
-import { masterClass, hasStaff, RIPOSTE_READY_FRAMES, DUELIST_PARRY_WINDOW } from './masterClasses.js';
+import { masterClass, hasStaff, RIPOSTE_READY_FRAMES, DUELIST_PARRY_WINDOW,
+  FORCE_CONE_DOT, FORCE_GUARD_FACTOR, FORCE_LIFT } from './masterClasses.js';
 import { getMode } from './modes.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
@@ -36,7 +37,7 @@ import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
-  block: false, emote: false,
+  block: false, emote: false, force: false,
   aimX: 0, aimY: 0,
 });
 
@@ -239,6 +240,11 @@ function resetFighterCombatState(f) {
   f.swingFrames = 0;
   f.emoteFrames = 0;
   f.riposteFrames = 0;
+  f.forceCooldown = 0;
+  f.forceFrames = 0;
+  f.forceRelease = false;
+  f.forceAimX = f.facing;
+  f.forceAimY = 0;
   f.splitSaberOut = false;
   f.blocking = false;
   f.blockFrames = 0;
@@ -334,6 +340,7 @@ export function stepGame(state, inputs, dt) {
     fighter.prevInput = { ...input };
   }
 
+  stepForcePowers(next);
   breakArenaCrystals(next);
   if (mode.equip) stepSaberHits(next); // melee swings resolve after everyone stepped
   stepProjectiles(next);
@@ -376,6 +383,7 @@ export function predictFighterStep(fighter, input, levelIndex, modeId = 'classic
   };
   stepArena(shim);
   stepFighter(shim, fighter, input, getMode(modeId));
+  stepForcePowers(shim);
   breakArenaCrystals(shim);
   fighter.prevInput = { ...input };
   return fighter;
@@ -384,6 +392,12 @@ export function predictFighterStep(fighter, input, levelIndex, modeId = 'classic
 // --- Fighter stepping -----------------------------------------------------------
 
 function stepFighter(state, fighter, input, mode) {
+  fighter.forceCooldown = Math.max(0, (fighter.forceCooldown ?? 0) - 1);
+  fighter.forceRelease = false;
+  if (fighter.forceFrames > 0) {
+    if (fighter.flinchFrames > 0 || fighter.staggerFrames > 0) fighter.forceFrames = 0;
+    else if (--fighter.forceFrames === 0) fighter.forceRelease = true;
+  }
   fighter.riposteFrames = Math.max(0, (fighter.riposteFrames ?? 0) - 1);
   fighter.emoteFrames = Math.max(0, (fighter.emoteFrames ?? 0) - 1);
   if (fighter.fireCooldown > 0) fighter.fireCooldown -= 1;
@@ -401,6 +415,15 @@ function stepFighter(state, fighter, input, mode) {
     return;
   }
   updateAim(fighter, input);
+  if (mode.allMasters && pressed(input, fighter.prevInput, 'force') && !fighter.forceCooldown
+    && !fighter.flinchFrames && !fighter.swingFrames && !fighter.dashFrames && !input.block) {
+    const power = masterClass(fighter.masterClassId).force;
+    fighter.forceCooldown = power.cooldown;
+    fighter.forceFrames = power.windup;
+    fighter.forceAimX = fighter.aimX;
+    fighter.forceAimY = fighter.aimY;
+    state.events.push({ type: 'forceWindup', id: fighter.id, power: power.id, text: power.name, x: fighter.x, y: fighter.y });
+  }
   const weapon = fighter.weaponId ? WEAPONS[fighter.weaponId] : null;
   updateBlock(state, fighter, input, weapon);
 
@@ -409,7 +432,9 @@ function stepFighter(state, fighter, input, mode) {
     // Throw takes priority over firing: hurl the held gun on a fresh press.
     // (Gun game disables it — your ladder weapon is your identity.) A saber
     // in a saberThrow mode goes out as a boomerang instead.
-    if (weapon?.melee && mode.saberThrow && fighter.throwsLeft > 0 && !fighter.saberOut && !fighter.blocking && pressed(input, fighter.prevInput, 'throw')) {
+    if (fighter.forceFrames > 0 || fighter.forceRelease) {
+      // A visible commitment: attacks and guarding wait until the cast ends.
+    } else if (weapon?.melee && mode.saberThrow && fighter.throwsLeft > 0 && !fighter.saberOut && !fighter.blocking && pressed(input, fighter.prevInput, 'throw')) {
       throwSaber(state, fighter);
     } else if (fighter.blocking) {
       // Guard up: no attacking while blocking.
@@ -429,9 +454,51 @@ function stepFighter(state, fighter, input, mode) {
   const canEmote = !fighter.isNpc && fighter.onGround && Math.abs(fighter.vx) < 0.5
     && !fighter.flinchFrames && !fighter.swingFrames && !fighter.dashFrames
     && !fighter.blocking && !fighter.saberOut && !fighter.chargeFrames
-    && !['left', 'right', 'down', 'jump', 'shoot', 'dash', 'throw', 'block'].some(key => input[key]);
+    && !fighter.forceFrames && !fighter.forceRelease
+    && !['left', 'right', 'down', 'jump', 'shoot', 'dash', 'throw', 'block', 'force'].some(key => input[key]);
   if (!canEmote || !input.emote) fighter.emoteFrames = 0;
   else if (!fighter.emoteFrames) fighter.emoteFrames = EMOTE_FRAMES;
+}
+
+function stepForcePowers(state) {
+  // Resolve after every fighter steps, so targets have their current guard
+  // state and impulses do not depend on the room's player iteration order.
+  if (state.modeId !== 'master') return;
+  const level = getLevel(state);
+  for (const caster of Object.values(state.fighters)) {
+    if (!caster.alive || !caster.forceRelease) continue;
+    caster.forceRelease = false;
+    const power = masterClass(caster.masterClassId).force;
+    const ax = caster.forceAimX, ay = caster.forceAimY;
+    state.events.push({ type: 'forceCast', id: caster.id, power: power.id, radius: power.range ?? 80, x: caster.x, y: caster.y, aimX: ax, aimY: ay });
+    if (power.id === 'leap') {
+      caster.vx = ax * power.horizontal;
+      caster.vy = -power.vertical;
+      caster.onGround = false;caster.dashFrames = 0;caster.flip = null;
+      continue;
+    }
+    for (const target of Object.values(state.fighters)) {
+      if (target.id === caster.id || !target.alive) continue;
+      const dx = target.x - caster.x, dy = target.y - caster.y;
+      const distance = Math.hypot(dx, dy);
+      if (!distance || distance > power.range || (dx * ax + dy * ay) / distance < FORCE_CONE_DOT) continue;
+      // Sample the center-to-center ray; pass-through platforms do not block.
+      const samples = Math.ceil(distance / 8);
+      let blocked = false;
+      for (let i = 1; i < samples; i++) {
+        const x = caster.x + dx * i / samples, y = caster.y + dy * i / samples;
+        if (level.solids.some(s => x > s.x && x < s.x + s.w && y > s.y && y < s.y + s.h)) { blocked = true;break; }
+      }
+      if (blocked) continue;
+      const resisted = blocksFrom(target, caster.x);
+      const factor = resisted ? FORCE_GUARD_FACTOR : 1;
+      const direction = power.id === 'pull' ? -1 : 1;
+      target.vx = dx / distance * power.power * direction * factor;
+      target.vy = Math.min(-FORCE_LIFT, dy / distance * power.power * direction) * factor;
+      target.onGround = false;target.dashFrames = 0;
+      state.events.push({ type: 'forceImpact', id: target.id, text: resisted ? 'RESISTED' : power.id === 'pull' ? 'PULLED' : 'PUSHED', x: target.x, y: target.y });
+    }
+  }
 }
 
 // Saber block: held with a saber out, for at most BLOCK_MAX_FRAMES. A block
@@ -441,6 +508,7 @@ function updateBlock(state, fighter, input, weapon) {
   if (fighter.blockCooldown > 0) fighter.blockCooldown -= 1;
   if (!input.block) fighter.blockNeedsRelease = false;
   const canBlock = Boolean(weapon?.melee) && fighter.flinchFrames === 0
+    && !fighter.forceFrames && !fighter.forceRelease
     && fighter.swingFrames === 0 && fighter.blockCooldown === 0 && !fighter.blockNeedsRelease;
   if (input.block && canBlock) {
     fighter.blocking = true;

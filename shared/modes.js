@@ -85,7 +85,7 @@ export const MODES = {
 MODES.master = {
   ...MODES.saber,
   id: 'master', name: 'Master Duel · 1v1',
-  description: 'Choose Duelist, Twinblade or Sentinel. Each has a saber style and passive guard or throw trait, 200 HP and eight throws. Clash thrown blades to send both back.',
+  description: 'Choose Duelist, Twinblade or Sentinel. Keep your class guard and throw traits, plus Force Pull, Leap or Push on R. Each has 200 HP and eight throws.',
   minPlayers: 2, maxPlayers: 2, allMasters: true, teamEvent: null,
 };
 

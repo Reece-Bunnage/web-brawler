@@ -32,5 +32,14 @@ try {
   assert.ok(b.snapshots.length>before,'observer continues receiving snapshots');
   for(const c of clients)send(c,'INPUT',{seq:c.seq++,input:{}});
   await wait(()=>b.snapshots.at(-1)?.fighters.find(f=>f.id===a.id)?.saberOut===false);
+  for(const c of clients)send(c,'INPUT',{seq:c.seq++,input:{force:true,aimX:c===a?1:-1}});
+  await wait(()=>clients.every(c=>c.snapshots.some(s=>s.events.some(e=>e.type==='forceCast'&&e.id===a.id))
+    && c.snapshots.some(s=>s.events.some(e=>e.type==='forceCast'&&e.id===b.id))));
+  for(const c of clients) {
+    const leap=c.snapshots.findLast(s=>s.events.some(e=>e.type==='forceCast'&&e.id===a.id));
+    assert.ok(leap.fighters.find(f=>f.id===a.id).vy<0,'both clients see Force Leap launch');
+    assert.ok(leap.fighters.find(f=>f.id===a.id).forceCooldown>0,'Force cooldown is broadcast');
+    assert.ok(c.snapshots.some(s=>s.fighters.find(f=>f.id===b.id).forceFrames>0),'other player sees Push wind-up');
+  }
   console.log('Master online: class picks, passive split throws, guard spin and return visible on both clients.');
 } finally {for(const c of clients)c.ws.close();server.kill()}

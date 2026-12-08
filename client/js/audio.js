@@ -102,6 +102,11 @@ export class AudioManager {
       case 'saberThrow': this._saberThrow(); break;
       case 'saberCatch': this._saberCatch(); break;
       case 'classCue': this._saberParry(); break;
+      case 'forceWindup':
+        this._tone({ freq: 160, freqEnd: 500, type: 'sine', decay: 0.18, gain: 0.12 });break;
+      case 'forceCast':
+        this._noise({ duration: 0.24, type: 'bandpass', freq: ev.power === 'pull' ? 2200 : 350, freqEnd: ev.power === 'pull' ? 350 : 2200, gain: 0.24 });
+        this._tone({ freq: 100, freqEnd: 45, type: 'sine', decay: 0.2, gain: 0.22 });break;
       case 'enemySpawn': if (this._throttle('enemySpawn', 0.2)) this._tone({ freq: 180, freqEnd: 100, type: 'triangle', decay: 0.16, gain: 0.14 }); break;
       case 'waveClear': this._roundEnd(); break;
       case 'roundStart': this._go(); break;
