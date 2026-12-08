@@ -101,6 +101,7 @@ export class AudioManager {
       case 'guardBreak': this._guardBreak(); break;
       case 'saberThrow': this._saberThrow(); break;
       case 'saberCatch': this._saberCatch(); break;
+      case 'masterAbility': this._saberParry(); break;
       case 'enemySpawn': if (this._throttle('enemySpawn', 0.2)) this._tone({ freq: 180, freqEnd: 100, type: 'triangle', decay: 0.16, gain: 0.14 }); break;
       case 'waveClear': this._roundEnd(); break;
       case 'roundStart': this._go(); break;

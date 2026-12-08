@@ -7,6 +7,7 @@ import { GameServer } from './gameServer.js';
 import { MAX_PLAYERS } from '../shared/constants.js';
 import { PLAYER_COLORS, canFormTeams, colorFor, normalizeSettings } from '../shared/lobby.js';
 import { cleanChatText, CHAT_COOLDOWN_MS, CHAT_HISTORY_LIMIT } from '../shared/chat.js';
+import { MASTER_CLASSES } from '../shared/masterClasses.js';
 
 export class Room {
   constructor({ version = null } = {}) {
@@ -87,6 +88,14 @@ export class Room {
           this.broadcastLobby();
         }
         break;
+      case MSG.SELECT_CLASS:
+        if (!this.game && this.modeId === 'master' && typeof msg.classId === 'string' && MASTER_CLASSES[msg.classId]
+          && Object.hasOwn(MASTER_CLASSES, msg.classId) && player.classId !== msg.classId) {
+          player.classId = msg.classId;
+          player.ready = false;
+          this.broadcastLobby();
+        }
+        break;
       case MSG.START_MATCH:
         this.handleStartMatch(player);
         break;
@@ -112,7 +121,7 @@ export class Room {
     const id = `player${this.nextPlayerNum++}`;
     const name = String(msg.name || '').slice(0, 16).trim() || id;
     const colorId = PLAYER_COLORS.find(c => ![...this.players.values()].some(p => p.colorId === c.id)).id;
-    this.players.set(id, { id, name, colorId, ready: false, socket });
+    this.players.set(id, { id, name, colorId, classId: 'sentinel', ready: false, socket });
     this.bySocket.set(socket, id);
     if (!this.hostId) this.hostId = id; // first joiner hosts
 
@@ -149,6 +158,7 @@ export class Room {
       id: p.id,
       name: p.name,
       colorId: p.colorId,
+      classId: p.classId,
     })), this.modeId, this.settings);
     this.game.start();
     console.log(`[room] ${this.modeId} match started with ${players.length} players`);
@@ -188,6 +198,7 @@ export class Room {
       name: p.name,
       ready: p.ready,
       colorId: p.colorId,
+      classId: p.classId,
     }));
     this.broadcast(lobbyState(players, this.hostId, this.modeId, this.settings));
   }

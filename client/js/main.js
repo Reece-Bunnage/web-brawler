@@ -89,12 +89,14 @@ function toMainMenu() {
 
 function showLocalModeSelect() {
   ui.showModeSelect({
-    onSelect: (modeId) => startLocalMatch(modeId),
+    onSelect: (modeId) => modeId === 'master'
+      ? ui.showMasterClassSelect({ onStart: classes => startLocalMatch(modeId, classes), onBack: showLocalModeSelect })
+      : startLocalMatch(modeId),
     onBack: toMainMenu,
   });
 }
 
-function startLocalMatch(modeId) {
+function startLocalMatch(modeId, classes = ['sentinel', 'sentinel']) {
   renderer.playerLabels = { p1: 'P1', p2: 'P2' };
   uiMode = 'match';
   ui.clearUI();
@@ -106,8 +108,8 @@ function startLocalMatch(modeId) {
     renderer,
     audio,
     playerConfigs: [
-      { id: 'p1', name: 'P1' },
-      { id: 'p2', name: 'P2' },
+      { id: 'p1', name: 'P1', classId: classes[0] },
+      { id: 'p2', name: 'P2', classId: classes[1] },
     ],
     seed: Number.isFinite(seedParam) && seedParam > 0 ? seedParam : undefined,
     modeId,
@@ -121,7 +123,7 @@ function showLocalResults(state) {
   ui.showResults({
     standings: standingsForMode(state.fighters, state.modeId, state.winnerId),
     modeId: state.modeId,
-    onRematch: () => startLocalMatch(state.modeId),
+    onRematch: () => startLocalMatch(state.modeId, [state.fighters.p1.classId, state.fighters.p2.classId]),
     onMenu: toMainMenu,
   });
 }
@@ -172,6 +174,7 @@ function renderLobby() {
     settings: lastLobby.settings,
     onSettingsChange: (settings) => net.setSettings(settings),
     onColorChange: (colorId) => net.selectColor(colorId),
+    onClassChange: (classId) => net.selectClass(classId),
     onReady: (isReady) => net.setReady(isReady),
     onStart: () => net.startMatch(),
     onModeChange: (modeId) => net.setMode(modeId),

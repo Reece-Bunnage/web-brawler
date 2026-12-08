@@ -14,6 +14,7 @@ import { WEAPONS } from '/shared/weapons.js';
 import { worldSize } from '/shared/levels.js';
 import { arenaLevel } from '/shared/arenas.js';
 import { getMode } from '/shared/modes.js';
+import { masterClass, hasStaff } from '/shared/masterClasses.js';
 
 const HEAD_R = 8;
 
@@ -207,6 +208,9 @@ export class Renderer {
   // one-shot visual effects.
   addEvent(ev) {
     switch (ev.type) {
+      case 'masterAbility':
+        this.effects.push({ type: 'combatCue', text: ev.text.toUpperCase(), color: '#b4e9ff', x: ev.x, y: ev.y - 44, age: 0, life: 42 });
+        break;
       case 'shot': {
         const charged = ev.charged; // full-charge sniper shot
         this.effects.push({ type: 'muzzle', x: ev.x, y: ev.y, age: 0, life: charged ? 8 : 5, big: charged });
@@ -908,7 +912,7 @@ export class Renderer {
       // Torso.
       line(ctx, 0, NECK_Y, 0, HIP_Y);
 
-      const staff = f.isMaster && f.weaponId === 'saber';
+      const staff = hasStaff(f) && f.weaponId === 'saber';
       if (!staff) this.drawHead(f);
 
       if (f.isNpc) {
@@ -950,6 +954,13 @@ export class Renderer {
     ctx.restore();
 
     // HP bar + name above the head.
+    if (f.masterClassId && (f.abilityFrames > 0 || f.riposteFrames > 0)) {
+      ctx.save();ctx.strokeStyle = f.riposteFrames > 0 ? '#ffe780' : '#a1e7ff';ctx.lineWidth = 3;
+      ctx.beginPath();
+      const spin = f.masterClassId === 'sentinel';
+      const angle = spin ? tick * 0.4 : (f.facing > 0 ? 0 : Math.PI);
+      ctx.arc(f.x, f.y, 42, angle - (spin ? 2.5 : 1), angle + (spin ? 2.5 : 1));ctx.stroke();ctx.restore();
+    }
     const barW = 44;
     const top = f.y - FIGHTER_HURTBOX.h / 2;
     ctx.fillStyle = 'rgba(10,12,20,0.7)';
@@ -960,7 +971,7 @@ export class Renderer {
     ctx.font = 'bold 11px system-ui';
     ctx.textAlign = 'center';
     if (f.isMaster) ctx.fillStyle = '#ffda70';
-    ctx.fillText(f.isMaster ? '★ MASTER · ' + f.name : f.name, f.x, top - 24);
+    ctx.fillText(f.masterClassId ? `${masterClass(f.masterClassId).name} · ${f.name}` : f.isMaster ? '★ MASTER · ' + f.name : f.name, f.x, top - 24);
     if (f.weaponId === 'saber' || f.weaponId === 'katana' || f.saberOut) {
       const slots = saberCapacity(f);
       const pitch = 40 / slots;
@@ -1062,7 +1073,8 @@ export class Renderer {
     const ease = t * t * (3 - 2 * t);
     const reach = Math.sin(Math.PI * ease);
     const tilt = Math.sin(aim);
-    const angle = f.blocking ? face * -1.43
+    const angle = f.masterClassId === 'sentinel' && f.abilityFrames > 0 ? (masterClass('sentinel').duration - f.abilityFrames) * 0.45
+      : f.blocking ? face * -1.43
       : face * (-1.36 + tilt * 0.38 + Math.PI * ease);
     const x = face * (18 + 4 * reach);
     const y = NECK_Y + 8 + (f.blocking ? 0 : tilt * 10);
@@ -1089,8 +1101,17 @@ export class Renderer {
     const hx = Math.cos(angle);
     const hy = Math.sin(angle);
     const bladeColor = this._bladeColors.get(f.id) ?? f.color;
-    if (f.isMaster && weapon.id === 'saber') {
+    if (hasStaff(f) && weapon.id === 'saber') {
       this.drawMasterSaber(f, angle, bladeColor, weapon.swingFrames);
+    } else if (f.masterClassId === 'twinblade' && weapon.id === 'saber') {
+      // Separate hilts and arms make this distinct from the double-ended staff.
+      for (const side of f.splitSaberOut ? [1] : [-1, 1]) {
+        const swing = f.swingFrames > 0 ? (1 - f.swingFrames / weapon.swingFrames) * 2 - 1 : -0.5;
+        const tilt = f.blocking ? -Math.PI / 2 : angle + swing + side * 0.55;
+        const x = f.facing * (16 + side * 5), y = NECK_Y + 9 + side * 7;
+        line(ctx, 0, NECK_Y, x, y);
+        ctx.save();ctx.translate(x, y);ctx.rotate(tilt);drawGunShape(ctx, 'saber', bladeColor);ctx.restore();
+      }
     } else {
       // Both hands grip toward the gun.
       line(ctx, 0, NECK_Y, hx * 14, NECK_Y + hy * 14 + 2);
@@ -1325,6 +1346,7 @@ export class Renderer {
       if (p.doubleBlade) drawStaffTrails(ctx, color, 0.62);
       ctx.translate(p.doubleBlade ? -4 : -28, 0);
       drawGunShape(ctx, 'saber', color, p.doubleBlade);
+      if (p.twinBlade) { ctx.translate(0, 10);drawGunShape(ctx, 'saber', color); }
       ctx.restore();
       return;
     }
@@ -1576,6 +1598,14 @@ export class Renderer {
     fighters.forEach((f, i) => {
       const x = startX + i * slotW;
       const y = STAGE.height - 74;
+      if (f.masterClassId) {
+        const cls = masterClass(f.masterClassId);
+        const wait = Math.ceil((f.abilityCooldown ?? 0) / TICK_RATE);
+        ctx.fillStyle = 'rgba(10,12,20,0.85)';ctx.fillRect(x + 8, y - 29, slotW - 16, 26);
+        ctx.fillStyle = wait ? '#b4bdd3' : '#a6edff';ctx.font = '11px system-ui';
+        const key = this.playerLabels[f.id] === 'P2' ? 'Num0' : 'R';
+        ctx.fillText(`${key}: ${cls.ability} · ${wait ? wait + 's' : f.saberOut ? 'Catch saber' : 'READY'}`, x + 14, y - 12);
+      }
 
       ctx.fillStyle = 'rgba(10, 12, 20, 0.75)';
       ctx.beginPath();

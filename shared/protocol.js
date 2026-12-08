@@ -8,6 +8,7 @@ export const MSG = {
   SET_MODE: 'SET_MODE',
   SET_SETTINGS: 'SET_SETTINGS',
   SELECT_COLOR: 'SELECT_COLOR',
+  SELECT_CLASS: 'SELECT_CLASS',
   START_MATCH: 'START_MATCH',
   INPUT: 'INPUT',
   CHAT: 'CHAT',
@@ -27,6 +28,7 @@ export const ready = (isReady) => ({ type: MSG.READY, ready: isReady });
 export const setMode = (modeId) => ({ type: MSG.SET_MODE, modeId }); // host only
 export const setSettings = (settings) => ({ type: MSG.SET_SETTINGS, settings });
 export const selectColor = (colorId) => ({ type: MSG.SELECT_COLOR, colorId });
+export const selectClass = (classId) => ({ type: MSG.SELECT_CLASS, classId });
 export const startMatch = () => ({ type: MSG.START_MATCH });
 export const inputMsg = (seq, input) => ({ type: MSG.INPUT, seq, input });
 export const chatMsg = (text) => ({ type: MSG.CHAT, text });

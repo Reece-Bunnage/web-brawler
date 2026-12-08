@@ -73,13 +73,22 @@ back in slow motion. On odd team rounds, one randomly chosen member of the small
 side becomes the **Master**. Both ends of their saber strike, they have 200 HP
 and eight throws, and credited kills refill all eight. The role resets next round.
 
-**Master Duel · 1v1** is available locally and online. Both players start every
-round with a double-bladed saber, 200 HP and eight throws. Color has no effect
-on teams in this mode. Hosts can choose an arena and a first-to-five or
-first-to-ten match.
+**Master Duel · 1v1** is available locally and online. Pick a class in the lobby
+or the local class menu. Each has 200 HP and eight ordinary throws. Press **R**
+for your ability (local P2: **NumPad 0**); the HUD shows its cooldown.
+
+| Class | Saber style | Ability |
+|---|---|---|
+| Duelist | Single saber | Riposte: a 0.4-second frontal parry; success gives your next slash half recovery for two seconds. 5-second cooldown. |
+| Twinblade | Two separate sabers | Split Throw: a free single-saber throw while retaining the other for attacks and blocks. 6-second cooldown. Ordinary Q throws both and costs a charge. |
+| Sentinel | Double-bladed staff | Deflecting Spin: returns thrown sabers from all directions for one second. Melee still hits. 7-second cooldown. |
+
+Health, throws and ability cooldowns reset each round; class selections persist for
+rematches. Color has no effect on teams in this mode. Hosts can choose an
+arena and a first-to-five or first-to-ten match.
 
 In both saber modes, two thrown sabers that collide spark and return to their
-owners. Each throw still costs one charge.
+owners. Ordinary Q throws cost one charge; Twinblade's ability uses its cooldown instead.
 
 Sabers can also **block**: hold right-click (online) and any swing, punch or
 thrown saber coming from the side you face is stopped, without knockback. Blocking in the first 200 ms of guard

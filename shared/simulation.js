@@ -27,6 +27,7 @@ import {
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
 import { blastBounds, levelPool, LEVELS } from './levels.js';
 import { canFormTeams, colorFor, normalizeSettings } from './lobby.js';
+import { masterClass, hasStaff, RIPOSTE_READY_FRAMES } from './masterClasses.js';
 import { getMode } from './modes.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
@@ -35,7 +36,7 @@ import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
-  block: false, emote: false,
+  block: false, emote: false, ability: false,
   aimX: 0, aimY: 0,
 });
 
@@ -99,6 +100,8 @@ function createFighter(cfg, index) {
     color: colorFor(cfg.colorId)?.color ?? FIGHTER_COLORS[index % FIGHTER_COLORS.length],
     colorId: colorFor(cfg.colorId)?.id ?? null,
     preferredSide: colorFor(cfg.colorId)?.side ?? null,
+    classId: masterClass(cfg.classId).id,
+    masterClassId: null,
     x: 0, y: 0, vx: 0, vy: 0,
     facing: index % 2 === 0 ? 1 : -1,
     aimX: index % 2 === 0 ? 1 : -1,
@@ -185,6 +188,7 @@ function assignTeams(state, mode, list) {
   for (const f of list) {
     f.team = null;
     f.isMaster = Boolean(mode.allMasters);
+    f.masterClassId = mode.allMasters ? masterClass(f.classId).id : null;
     if (mode.saberThrow) f.maxHp = f.isMaster ? MAX_HP * 2 : MAX_HP;
   }
   const ev = mode.teamEvent;
@@ -234,6 +238,10 @@ function resetFighterCombatState(f) {
   f.chargeFrames = 0;
   f.swingFrames = 0;
   f.emoteFrames = 0;
+  f.abilityCooldown = 0;
+  f.abilityFrames = 0;
+  f.riposteFrames = 0;
+  f.splitSaberOut = false;
   f.blocking = false;
   f.blockFrames = 0;
   f.blockCooldown = 0;
@@ -378,6 +386,7 @@ export function predictFighterStep(fighter, input, levelIndex, modeId = 'classic
 // --- Fighter stepping -----------------------------------------------------------
 
 function stepFighter(state, fighter, input, mode) {
+  for (const key of ['abilityCooldown', 'abilityFrames', 'riposteFrames']) fighter[key] = Math.max(0, (fighter[key] ?? 0) - 1);
   fighter.emoteFrames = Math.max(0, (fighter.emoteFrames ?? 0) - 1);
   if (fighter.fireCooldown > 0) fighter.fireCooldown -= 1;
   if (fighter.flinchFrames > 0) fighter.flinchFrames -= 1;
@@ -394,15 +403,16 @@ function stepFighter(state, fighter, input, mode) {
     return;
   }
   updateAim(fighter, input);
+  if (mode.allMasters && pressed(input, fighter.prevInput, 'ability')) activateMasterAbility(state, fighter);
   const weapon = fighter.weaponId ? WEAPONS[fighter.weaponId] : null;
-  updateBlock(state, fighter, input, weapon);
+  updateBlock(state, fighter, fighter.masterClassId === 'duelist' && fighter.abilityFrames > 0 ? { ...input, block: true } : input, weapon);
 
   if (fighter.flinchFrames === 0) {
     applyMovementInput(state, fighter, input, getLevel(state));
     // Throw takes priority over firing: hurl the held gun on a fresh press.
     // (Gun game disables it — your ladder weapon is your identity.) A saber
     // in a saberThrow mode goes out as a boomerang instead.
-    if (weapon?.melee && mode.saberThrow && fighter.throwsLeft > 0 && !fighter.blocking && pressed(input, fighter.prevInput, 'throw')) {
+    if (weapon?.melee && mode.saberThrow && fighter.throwsLeft > 0 && !fighter.saberOut && !fighter.blocking && pressed(input, fighter.prevInput, 'throw')) {
       throwSaber(state, fighter);
     } else if (fighter.blocking) {
       // Guard up: no attacking while blocking.
@@ -422,9 +432,21 @@ function stepFighter(state, fighter, input, mode) {
   const canEmote = !fighter.isNpc && fighter.onGround && Math.abs(fighter.vx) < 0.5
     && !fighter.flinchFrames && !fighter.swingFrames && !fighter.dashFrames
     && !fighter.blocking && !fighter.saberOut && !fighter.chargeFrames
-    && !['left', 'right', 'down', 'jump', 'shoot', 'dash', 'throw', 'block'].some(key => input[key]);
+    && !['left', 'right', 'down', 'jump', 'shoot', 'dash', 'throw', 'block', 'ability'].some(key => input[key]);
   if (!canEmote || !input.emote) fighter.emoteFrames = 0;
   else if (!fighter.emoteFrames) fighter.emoteFrames = EMOTE_FRAMES;
+}
+
+function activateMasterAbility(state, fighter) {
+  if (fighter.abilityCooldown || fighter.flinchFrames || fighter.staggerFrames || fighter.swingFrames
+    || fighter.saberOut || fighter.weaponId !== 'saber') return;
+  const cls = masterClass(fighter.masterClassId);
+  if (cls.id === 'duelist' && (fighter.blockCooldown || fighter.blockNeedsRelease)) return;
+  fighter.abilityCooldown = cls.cooldown;
+  fighter.abilityFrames = cls.duration;
+  if (cls.id === 'duelist') fighter.blockFrames = 0;
+  if (cls.id === 'twinblade') throwSaber(state, fighter, true);
+  state.events.push({ type: 'masterAbility', id: fighter.id, classId: cls.id, text: cls.ability, x: fighter.x, y: fighter.y });
 }
 
 // Saber block: held with a saber out, for at most BLOCK_MAX_FRAMES. A block
@@ -601,10 +623,11 @@ function tryPunch(state, fighter, input) {
 function trySaberSwing(state, fighter, input, weapon) {
   if (fighter.fireCooldown > 0) return;
   if (!pressed(input, fighter.prevInput, 'shoot')) return; // no auto-repeat
-  fighter.fireCooldown = weapon.fireCooldown;
+  fighter.fireCooldown = fighter.riposteFrames > 0 ? Math.ceil(weapon.fireCooldown / 2) : weapon.fireCooldown;
+  fighter.riposteFrames = 0;
   fighter.swingFrames = weapon.swingFrames;
   state.events.push({
-    type: 'saberSwing', id: fighter.id, weaponId: weapon.id, doubleBlade: fighter.isMaster,
+    type: 'saberSwing', id: fighter.id, weaponId: weapon.id, doubleBlade: hasStaff(fighter),
     x: fighter.x + fighter.aimX * weapon.range,
     y: fighter.y + fighter.aimY * weapon.range,
     aimX: fighter.aimX, aimY: fighter.aimY,
@@ -627,7 +650,7 @@ function stepSaberHits(state) {
       if (victim.id === attacker.id || !victim.alive) continue;
       if (sameTeam(state, attacker, victim)) continue; // blades pass through allies
       // Check along the whole blade, like the punch arc.
-      const blade = (attacker.isMaster ? [1, -1] : [1]).find(sign => [0.5, 1].some(reach => circleOverlapsFighter(
+      const blade = (hasStaff(attacker) ? [1, -1] : [1]).find(sign => [0.5, 1].some(reach => circleOverlapsFighter(
         attacker.x + attacker.aimX * weapon.range * reach * sign,
         attacker.y + attacker.aimY * weapon.range * reach * sign,
         weapon.radius, victim)));
@@ -651,7 +674,13 @@ function stepSaberHits(state) {
 
 // All guards stop the attack. Only a freshly raised guard interrupts movement.
 function blockSwing(state, attacker, blocker, x = (attacker.x + blocker.x) / 2, y = blocker.y + GUN_MOUNT_Y) {
-  const parry = blocker.blockFrames <= PARRY_WINDOW;
+  const riposte = blocker.masterClassId === 'duelist' && blocker.abilityFrames > 0;
+  const parry = riposte || blocker.blockFrames <= PARRY_WINDOW;
+  if (riposte) {
+    blocker.riposteFrames = RIPOSTE_READY_FRAMES;
+    blocker.abilityFrames = 0;
+    state.events.push({ type: 'masterAbility', id: blocker.id, text: 'RIPOSTE READY', x: blocker.x, y: blocker.y });
+  }
   attacker.swingFrames = 0;
   if (parry) {
     attacker.staggerFrames = BLOCK_STAGGER_FRAMES;
@@ -782,9 +811,9 @@ function throwWeapon(state, fighter) {
 }
 
 // Send the held saber out as a boomerang. Hands are empty until it comes back.
-function throwSaber(state, fighter) {
-  fighter.weaponId = null;
-  fighter.throwsLeft--;
+function throwSaber(state, fighter, split = false) {
+  if (!split) { fighter.weaponId = null;fighter.throwsLeft--; }
+  fighter.splitSaberOut = split;
   fighter.saberOut = true;
   fighter.fireCooldown = 0;
   fighter.swingFrames = 0;
@@ -792,7 +821,7 @@ function throwSaber(state, fighter) {
     id: state.nextEntityId++,
     ownerId: fighter.id,
     weaponId: 'saber',
-    kind: 'saber', doubleBlade: fighter.isMaster,
+    kind: 'saber', doubleBlade: hasStaff(fighter), twinBlade: fighter.masterClassId === 'twinblade' && !split,
     x: fighter.x + fighter.aimX * SABER_THROW_OFFSET,
     y: fighter.y + GUN_MOUNT_Y + fighter.aimY * SABER_THROW_OFFSET,
     vx: fighter.aimX * SABER_THROW_SPEED,
@@ -883,6 +912,11 @@ function hitWithThrownSaber(state, p) {
     if (sameTeam(state, owner, victim)) continue;
     if (!circleOverlapsFighter(p.x, p.y, SABER_THROW_RADIUS, victim)) continue;
     p.hitIds.push(victim.id);
+    if (victim.masterClassId === 'sentinel' && victim.abilityFrames > 0) {
+      p.returning = true;
+      state.events.push({ type: 'saberBlock', id: victim.id, attackerId: p.ownerId, x: p.x, y: p.y });
+      return;
+    }
     if (blocksFrom(victim, p.x) || victim.swingFrames > 0) {
       // Knocked back: it heads home now.
       p.returning = true;
@@ -900,6 +934,7 @@ function hitWithThrownSaber(state, p) {
 
 function catchSaber(state, owner) {
   owner.saberOut = false;
+  owner.splitSaberOut = false;
   if (!owner.alive) return;
   owner.weaponId = 'saber';
   owner.fireCooldown = 0;

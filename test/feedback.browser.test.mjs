@@ -20,6 +20,7 @@ import { createInitialState, stepGame } from '/shared/simulation.js';
 import { roundHighlightsFor } from '/shared/feedback.js';
 import { LEVELS } from '/shared/levels.js';
 import { PLAYER_COLORS, SABER_MAPS } from '/shared/lobby.js';
+import { MASTER_CLASSES } from '/shared/masterClasses.js';
 try {
   const check=(value,label)=>{if(!value)throw new Error(label)};
   const state=createInitialState(Array.from({length:8},(_,i)=>({id:'p'+i,name:['Alice','Bob','Casey','Devin','Emery','Frankie','Gabriel','Harper'][i]})),1,LEVELS.findIndex(l=>l.id==='outpost'),'saber');
@@ -106,6 +107,19 @@ try {
   check(keys.getInput(1).emote&&!keys.getInput(0).emote,'P2 emote binding leaked to P1');
   keys.reset();check(!keys.getInput(1).emote,'Blur reset left emote held');
   Object.values(state.fighters).forEach(f=>f.emoteFrames=0);
+  const classGrid=document.createElement('div');classGrid.style.cssText='display:flex;flex-wrap:wrap';document.body.append(classGrid);
+  for(const id of Object.keys(MASTER_CLASSES)){
+    const s=createInitialState([{id:'a',classId:id},{id:'b',classId:id}],7,null,'master');
+    s.phase='playing';s.tick=16;
+    Object.values(s.fighters).forEach((f,i)=>{f.x=340+i*300;f.y=400;f.onGround=true;});
+    s.fighters.a.abilityFrames=id==='sentinel'?35:id==='duelist'?20:0;
+    s.fighters.a.abilityCooldown=200;
+    if(id==='twinblade'){s.fighters.a.splitSaberOut=true;s.fighters.a.saberOut=true;}
+    const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';classGrid.append(c);
+    const r=new Renderer(c);r.playerLabels={a:'YOU'};r.draw(s);
+    const snap={...s,fighters:Object.values(s.fighters)};
+    check(interpolateSnapshots(snap,snap,0.5).fighters.a.masterClassId===id,'Class disappeared in interpolation');
+  }
   const survivalGrid=document.createElement('div');
   survivalGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(survivalGrid);
   for(const [count,phase] of [[1,'playing'],[8,'playing'],[2,'intermission'],[8,'ended']]){
@@ -142,11 +156,23 @@ try {
   check(Object.keys(frame.contentWindow.__game.state.fighters).length===2,'Local co-op does not start with two humans');
   frame.contentWindow.__game.stop();
   const lobbyUI=await frame.contentWindow.eval("import('/js/ui.js')");
+  let localPicks;
+  lobbyUI.showMasterClassSelect({onStart:picks=>localPicks=picks,onBack(){}});
+  doc.querySelector('[aria-label="Player 1 class"]').value='duelist';
+  doc.querySelector('[aria-label="Player 2 class"]').value='twinblade';
+  Array.from(doc.querySelectorAll('button')).find(b=>b.textContent==='Start Duel').click();
+  check(localPicks.join(',')==='duelist,twinblade','Local class selections not passed to match');
   const lobbyPlayers=PLAYER_COLORS.map((c,i)=>({id:'p'+i,name:'Player '+(i+1),colorId:c.id,ready:i%2===0}));
   let pickedColor, pickedSettings;
   const lobbyArgs={players:lobbyPlayers,hostId:'p0',yourId:'p0',modeId:'saber',
     settings:{roundWins:10,teams:'always',map:SABER_MAPS[0].id},onReady(){},onStart(){},onModeChange(){},
     onColorChange(id){pickedColor=id},onSettingsChange(value){pickedSettings=value}};
+  let pickedClass;
+  lobbyUI.showLobby({...lobbyArgs,modeId:'master',yourId:'p1',players:lobbyPlayers.slice(0,2),onClassChange:id=>pickedClass=id});
+  const classSelect=doc.querySelector('[aria-label="Your class"]');
+  check(classSelect.options.length===3&&!classSelect.disabled,'Guest cannot choose a class');
+  classSelect.value='twinblade';classSelect.dispatchEvent(new Event('change'));
+  check(pickedClass==='twinblade','Online class picker lost class ID');
   lobbyUI.showLobby({...lobbyArgs,players:lobbyPlayers.slice(0,2)});
   check(doc.querySelectorAll('.color-group').length===2,'Missing side groups');
   check(doc.querySelector('.color-group legend').textContent.includes('Light Side'),'Missing Light Side heading');
@@ -185,7 +211,7 @@ try {
   window.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true}));
   check(chat.isOpen&&document.activeElement===chat.input,'Enter did not focus chat');
   check(!keys.getInput(0).right,'Opening chat left held movement active');
-  for(const code of ['KeyW','KeyF','Digit1','KeyQ','KeyE','ShiftLeft']) chat.input.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
+  for(const code of ['KeyW','KeyF','Digit1','KeyQ','KeyE','KeyR','ShiftLeft']) chat.input.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
   emoteCanvas.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));
   check(!Object.values(keys.getInput(0)).some(Boolean),'Typing or clicking chat leaked into game controls');
   chat.input.value='Hello friends';chat.form.requestSubmit();

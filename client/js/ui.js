@@ -4,6 +4,7 @@
 import { FIGHTER_COLORS, MAX_PLAYERS } from '/shared/constants.js';
 import { MODES, MODE_IDS, getMode } from '/shared/modes.js';
 import { PLAYER_COLORS, canFormTeams, colorFor, normalizeSettings, SABER_MAPS } from '/shared/lobby.js';
+import { MASTER_CLASSES, masterClass } from '/shared/masterClasses.js';
 
 const root = document.getElementById('ui');
 
@@ -54,6 +55,23 @@ export function showModeSelect({ onSelect, onBack }) {
 }
 
 // One standings line per mode family: rounds won, kills/deaths, or ladder rung.
+export function showMasterClassSelect({ onStart, onBack }) {
+  const box = panel('MASTER CLASSES');
+  const picks = [];
+  for (let i = 0; i < 2; i++) {
+    const label = el('label', 'setting-row');label.appendChild(el('span', null, `Player ${i + 1}`));
+    const select = el('select', 'mode-select');select.setAttribute('aria-label', `Player ${i + 1} class`);
+    for (const cls of Object.values(MASTER_CLASSES)) {
+      const option = el('option', null, `${cls.name} · ${cls.weapon}`);option.value = cls.id;select.appendChild(option);
+    }
+    select.value = 'sentinel';picks.push(select);label.appendChild(select);box.appendChild(label);
+  }
+  for (const cls of Object.values(MASTER_CLASSES)) box.appendChild(el('p', 'hint', `${cls.name}: ${cls.description}`));
+  box.appendChild(el('p', 'hint', 'Abilities: P1 R · P2 NumPad 0. Each class has 200 HP and eight throws.'));
+  const start = el('button', 'btn btn-primary', 'Start Duel');start.onclick = () => onStart(picks.map(select => select.value));
+  const back = el('button', 'btn', 'Back');back.onclick = onBack;box.append(start, back);
+}
+
 function standingLine(entry, mode) {
   if (mode.survival) return `${entry.name} — ${entry.kills} enemies defeated · ${entry.deaths} falls`;
   if (mode.winCondition === 'kills') {
@@ -109,7 +127,7 @@ export function showNamePrompt({ onSubmit }) {
 
 // Re-rendered from authoritative lobby state so everyone sees the same picks.
 export function showLobby({ players, hostId, yourId, modeId = 'classic', settings,
-  onReady, onStart, onModeChange, onSettingsChange, onColorChange }) {
+  onReady, onStart, onModeChange, onSettingsChange, onColorChange, onClassChange }) {
   const previousPanel = root.querySelector('.lobby-panel');
   const scrollTop = previousPanel?.scrollTop ?? 0;
   const focusedControl = previousPanel?.contains(document.activeElement)
@@ -167,8 +185,18 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     box.appendChild(section);
   }
 
-  if (getMode(modeId).allMasters) box.appendChild(el('p', 'hint',
-    'Exactly two players. Both start every round as Masters, regardless of color.'));
+  if (getMode(modeId).allMasters) {
+    const label = el('label', 'setting-row');label.appendChild(el('span', null, 'Your class'));
+    const select = el('select', 'mode-select');select.dataset.lobbyControl = 'class';
+    select.setAttribute('aria-label', 'Your class');
+    for (const cls of Object.values(MASTER_CLASSES)) {
+      const option = el('option', null, `${cls.name} · ${cls.weapon}`);option.value = cls.id;
+      option.selected = masterClass(you?.classId).id === cls.id;select.appendChild(option);
+    }
+    select.onchange = () => onClassChange?.(select.value);label.appendChild(select);box.appendChild(label);
+    const cls = masterClass(you?.classId);
+    box.appendChild(el('p', 'hint', `${cls.description} ${cls.cooldown / 60}s cooldown. Both players can choose the same class.`));
+  }
   const picker = el('div', 'color-picker');
   picker.appendChild(el('h2', null, 'Choose your color'));
   const groups = el('div', 'color-groups');
@@ -210,6 +238,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     const row = el('div', 'lobby-row');
     const name = el('span', 'lobby-name',
       `${p.name}${p.id === hostId ? ' (host)' : ''}${p.id === yourId ? ' — you' : ''}`);
+    if (getMode(modeId).allMasters) name.textContent += ` · ${masterClass(p.classId).name}`;
     name.style.color = color;
     row.appendChild(name);
     const side = colorFor(p.colorId)?.side;
