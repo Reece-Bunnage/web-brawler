@@ -6,9 +6,11 @@
 import {
   FLIP_FRAMES, SABER_THROW_LIMIT, STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
   ROUND_WINS_TARGET, TICK_RATE, FINAL_KILL_SLOWMO_FRAMES,
+  BRIDGE_LOAD_FRAMES, BRIDGE_REBUILD_FRAMES,
 } from '/shared/constants.js';
 import { WEAPONS } from '/shared/weapons.js';
-import { getLevel, worldSize } from '/shared/levels.js';
+import { worldSize } from '/shared/levels.js';
+import { arenaLevel } from '/shared/arenas.js';
 import { getMode } from '/shared/modes.js';
 
 const HEAD_R = 8;
@@ -280,7 +282,7 @@ export class Renderer {
     this._updateBladeColors(state);
 
     const levelIndex = state.levelIndex ?? 0;
-    const level = getLevel(levelIndex);
+    const level = arenaLevel(state);
     // Snap (don't glide) when the map rotates to a new level.
     if (this.slowmo) this.camera.focusOn(this.slowmo.x, this.slowmo.y, SLOWMO_ZOOM, level);
     else this.camera.update(state, level, levelIndex !== this._lastLevelIndex);
@@ -507,7 +509,8 @@ export class Renderer {
   }
 
   _backgroundLayers(level) {
-    let layers = this._bgCache.get(level.id);
+    const cacheKey = `${level.id}:${level.arenaSize ?? 'default'}`;
+    let layers = this._bgCache.get(cacheKey);
     if (layers) return layers;
 
     const world = worldSize(level);
@@ -547,7 +550,7 @@ export class Renderer {
       { factor: 0.3, shapes: silhouettes(far, 120, 360, mixHex(level.accent, haze, 0.75), 1) },
       { factor: 0.55, shapes: silhouettes(near, 60, 220, mixHex(level.accent, haze, 0.55), 0.9) },
     ];
-    this._bgCache.set(level.id, layers);
+    this._bgCache.set(cacheKey, layers);
     return layers;
   }
 
@@ -561,8 +564,48 @@ export class Renderer {
       ctx.fillRect(s.x, s.y, s.w, 6);
     }
     for (const p of level.platforms) {
+      if (p.kind) continue;
       ctx.fillStyle = edge;
       ctx.fillRect(p.x, p.y, p.w, p.h);
+    }
+    for (const p of level.arenaPlatforms ?? []) {
+      ctx.save();
+      if (p.kind === 'lift') {
+        ctx.strokeStyle = '#49627b';
+        ctx.lineWidth = 3;
+        for (const x of [p.x + 12, p.x + p.w - 12]) {
+          line(ctx, x, Math.min(p.startY, p.endY) - 20, x, Math.max(p.startY, p.endY) + 30);
+        }
+        ctx.fillStyle = '#233c52';
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = '#8ceaff';
+        ctx.fillRect(p.x, p.y, p.w, 4);
+      } else {
+        const progress = p.load / BRIDGE_LOAD_FRAMES;
+        ctx.globalAlpha = p.remaining ? 0.22 : 1;
+        ctx.strokeStyle = '#bfa274';
+        ctx.lineWidth = 2;
+        line(ctx, p.x, p.y - 14, p.x + p.w, p.y - 14);
+        if (!p.remaining) {
+          ctx.fillStyle = progress > 0.65 ? '#ff745e' : progress > 0 ? '#ffc36d' : '#a98451';
+          for (let x = p.x; x < p.x + p.w; x += 18) {
+            ctx.fillRect(x, p.y, Math.min(15, p.x + p.w - x), p.h);
+            if (progress > 0) {
+              ctx.strokeStyle = '#38271c';
+              line(ctx, x + 4, p.y, x + 9, p.y + p.h * progress);
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+        if (p.load > 0 || p.remaining) {
+          ctx.fillStyle = '#15202a';
+          ctx.fillRect(p.x, p.y - 27, p.w, 4);
+          ctx.fillStyle = p.remaining ? '#81dca0' : '#ffc36d';
+          ctx.fillRect(p.x, p.y - 27, p.w * (p.remaining
+            ? 1 - p.remaining / BRIDGE_REBUILD_FRAMES : 1 - progress), 4);
+        }
+      }
+      ctx.restore();
     }
   }
 
@@ -1431,7 +1474,9 @@ export class Renderer {
     }
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     ctx.font = '20px system-ui';
-    ctx.fillText(getLevel(state.levelIndex ?? 0).name, STAGE.width / 2, STAGE.height / 2 + 56);
+    const level = arenaLevel(state);
+    const size = level.arenaSize ? ` · ${level.arenaSize.toUpperCase()}` : '';
+    ctx.fillText(level.name + size, STAGE.width / 2, STAGE.height / 2 + 56);
     ctx.textAlign = 'left';
   }
 
@@ -1483,7 +1528,7 @@ export class Renderer {
     }
     // Hazard bounds: saw hit-circles and bounce-pad launch lines.
     ctx.strokeStyle = '#ffaa00';
-    for (const h of getLevel(state.levelIndex ?? 0).hazards ?? []) {
+    for (const h of arenaLevel(state).hazards ?? []) {
       if (h.type === 'saw') {
         ctx.beginPath();
         ctx.arc(h.x, h.y, h.r, 0, Math.PI * 2);
@@ -1515,6 +1560,7 @@ export function interpolateSnapshots(a, b, t) {
     countdownTimer: b.countdownTimer,
     roundNumber: b.roundNumber,
     levelIndex: b.levelIndex,
+    arena: b.arena,
     roundWinnerId: b.roundWinnerId,
     roundWinnerTeam: b.roundWinnerTeam,
     teamRound: b.teamRound,

@@ -14,6 +14,8 @@ import {
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, SABER_THROW_MAX_FRAMES,
 } from '../shared/constants.js';
 import { LEVELS } from '../shared/levels.js';
+import { arenaLevel } from '../shared/arenas.js';
+import { BRIDGE_LOAD_FRAMES, BRIDGE_REBUILD_FRAMES, ELEVATOR_PERIOD } from '../shared/constants.js';
 import { GameServer, INPUT_STALE_MS } from '../server/gameServer.js';
 import { MODES } from '../shared/modes.js';
 
@@ -953,7 +955,7 @@ test('lava is instantly fatal, cooldown or not', () => {
   const idx = LEVELS.findIndex((l) => l.id === 'refinery');
   let s = modeState('saber', ['p1', 'p2', 'p3'], 1, idx);
   skipCountdown(s);
-  const lava = LEVELS[idx].hazards.find((h) => h.type === 'lava');
+  const lava = arenaLevel(s).hazards.find((h) => h.type === 'lava');
   const f = s.fighters.p1;
   f.x = lava.x + lava.w / 2; f.y = lava.y + 10; f.vx = 0; f.vy = 0;
   f.hazardCooldown = 50;
@@ -1277,6 +1279,102 @@ test('server: a player whose inputs stop arriving lets go of everything but aim'
   const x = game.state.fighters.p2.x;
   for (let i = 0; i < 30; i++) game.tick();
   assert.equal(game.state.fighters.p2.x, x, 'no more walking once the input expired');
+});
+
+// --- Dynamic saber arenas ---------------------------------------------------
+
+test('saber arenas: every map safely seats 2 through 8 on its selected layout', () => {
+  for (let count = 2; count <= 8; count++) {
+    const ids = Array.from({ length: count }, (_, i) => `p${i}`);
+    for (const [index, base] of LEVELS.entries()) {
+      if (base.tag !== 'saber') continue;
+      let s = modeState('saber', ids, 1, index);
+      const level = arenaLevel(s);
+      assert.equal(s.arena.size, count <= 3 ? 'compact' : count <= 5 ? 'standard' : 'expanded');
+      assert.equal(new Set(Object.values(s.fighters).map((f) => `${f.x},${f.y}`)).size, count);
+      s = run(skipCountdown(s), 15);
+      for (const f of Object.values(s.fighters)) {
+        assert.ok(f.alive && f.onGround, `${base.id}, ${count} players: ${f.id} settles safely`);
+        assert.ok(f.x > 0 && f.x < level.width);
+      }
+      if (s.teamRound) {
+        const light = Object.values(s.fighters).filter((f) => f.team === 'light');
+        const dark = Object.values(s.fighters).filter((f) => f.team === 'dark');
+        assert.ok(Math.max(...light.map((f) => f.x)) < Math.min(...dark.map((f) => f.x)));
+      }
+    }
+  }
+});
+
+test('reactor lifts: carry riders both ways and prediction matches authoritative movement', () => {
+  const index = LEVELS.findIndex((l) => l.id === 'reactor');
+  for (const frame of [20, ELEVATOR_PERIOD / 2 + 20]) {
+    let s = skipCountdown(modeState('saber', ['p1', 'p2'], 1, index));
+    s.arena.frame = frame;
+    const lift = arenaLevel(s).arenaPlatforms[0];
+    Object.assign(s.fighters.p1, { x: lift.x + lift.w / 2,
+      y: lift.y - FIGHTER_HURTBOX.h / 2, onGround: true, vy: 0 });
+    const previous = structuredClone(s);
+    const predicted = structuredClone(s.fighters.p1);
+    predictFighterStep(predicted, EMPTY_INPUT, index, 'saber', structuredClone(s.arena));
+    s = stepGame(s, {}, DT);
+    assert.deepEqual(previous.arena.frame, frame, 'input arena is not mutated');
+    assert.equal(predicted.y, s.fighters.p1.y);
+    assert.equal(predicted.onGround, true);
+    assert.notEqual(s.fighters.p1.y, previous.fighters.p1.y, 'rider travels with lift');
+    assert.ok(Math.abs(bottom(s.fighters.p1) - arenaLevel(s).arenaPlatforms[0].y) < 0.001);
+  }
+});
+
+test('reactor lifts: jump and down release the rider', () => {
+  const index = LEVELS.findIndex((l) => l.id === 'reactor');
+  for (const action of [{ jump: true }, { down: true }]) {
+    let s = skipCountdown(modeState('saber', ['p1', 'p2'], 1, index));
+    const lift = arenaLevel(s).arenaPlatforms[0];
+    Object.assign(s.fighters.p1, { x: lift.x + lift.w / 2,
+      y: lift.y - FIGHTER_HURTBOX.h / 2, onGround: true, vy: 0 });
+    s = run(s, 3, () => ({ p1: input(action) }));
+    assert.equal(s.fighters.p1.onGround, false);
+    assert.ok(action.jump ? s.fighters.p1.vy < 0 : s.fighters.p1.vy > 0);
+  }
+});
+
+test('treetop bridges: warn, collapse, remove support and rebuild after the cooldown', () => {
+  const index = LEVELS.findIndex((l) => l.id === 'treetops');
+  let s = skipCountdown(modeState('saber', ['p1', 'p2'], 1, index));
+  const bridge = arenaLevel(s).arenaPlatforms[0];
+  Object.assign(s.fighters.p1, { x: bridge.x + bridge.w / 2,
+    y: bridge.y - FIGHTER_HURTBOX.h / 2, onGround: true, vy: 0 });
+  s = run(s, BRIDGE_LOAD_FRAMES - 1);
+  assert.equal(s.arena.bridges[bridge.id].load, BRIDGE_LOAD_FRAMES - 1);
+  assert.ok(arenaLevel(s).platforms.some((p) => p.id === bridge.id));
+  s = run(s, 1);
+  assert.equal(s.arena.bridges[bridge.id].remaining, BRIDGE_REBUILD_FRAMES);
+  assert.ok(!arenaLevel(s).platforms.some((p) => p.id === bridge.id));
+  assert.equal(s.fighters.p1.onGround, false, 'collapse removes support');
+  // Return to a safe deck so this remains a playing round during rebuilding.
+  const spawn = arenaLevel(s).spawnPoints[0];
+  Object.assign(s.fighters.p1, { x: spawn.x, y: spawn.y - FIGHTER_HURTBOX.h / 2, vy: 0 });
+  s = run(s, BRIDGE_REBUILD_FRAMES);
+  assert.ok(arenaLevel(s).platforms.some((p) => p.id === bridge.id));
+  assert.equal(s.arena.bridges[bridge.id].load, 0);
+});
+
+test('arena state: countdown freezes mechanics, snapshots include them and new rounds reset them', () => {
+  const room = { sendTo() {}, broadcast(msg) { this.last = msg; } };
+  const game = new GameServer(room, [{ id: 'p1' }, { id: 'p2' }], 'saber');
+  game.state.arena.frame = 22;
+  game.state.arena.bridges['bridge-0'] = { load: 40, remaining: 0 };
+  game.state = run(game.state, 10);
+  assert.equal(game.state.arena.frame, 22);
+  game.broadcastSnapshot();
+  assert.deepEqual(room.last.arena, game.state.arena);
+  game.state.phase = 'roundEnd';
+  game.state.roundEndTimer = 1;
+  const next = stepGame(game.state, {}, DT);
+  assert.equal(next.arena.frame, 0);
+  assert.deepEqual(next.arena.bridges, {});
+  assert.equal(next.phase, 'countdown');
 });
 
 // --- Runner -----------------------------------------------------------------

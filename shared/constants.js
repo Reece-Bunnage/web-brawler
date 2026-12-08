@@ -34,6 +34,16 @@ export const JUMP_VELOCITY = -12;
 export const FLIP_FRAMES = 24; // Saber Duel double-jump animation
 export const AIR_JUMPS = 1;               // extra mid-air jumps
 
+// Saber arenas keep native movement speeds while adjusting travel distances.
+export const ARENA_SIZES = {
+  compact: { x: 0.85, y: 0.85 },
+  standard: { x: 1, y: 1 },
+  expanded: { x: 1.15, y: 1 },
+};
+export const ELEVATOR_PERIOD = 480;       // eight seconds for a round trip
+export const BRIDGE_LOAD_FRAMES = 90;    // 1.5 seconds of visible cracking
+export const BRIDGE_REBUILD_FRAMES = 360;// six seconds before rebuilding
+
 // Dash: a committed horizontal burst; gravity is suspended while it lasts.
 export const DASH_SPEED = 11;
 export const DASH_FRAMES = 9;

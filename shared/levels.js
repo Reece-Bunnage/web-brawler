@@ -6,6 +6,8 @@
 //   width, height,              // world size in px (optional; defaults to STAGE view size)
 //   solids:    [ {x,y,w,h} ],   // full-collision ground blocks (land/bonk/side-push)
 //   platforms: [ {x,y,w,h} ],   // thin pass-through platforms (drop through with down)
+//     Saber platforms may add {id, breakable:true} for timed collapsing bridges.
+//   movingPlatforms: [{id,x,y,endY,w,h}], // saber lifts: smooth vertical round trip
 //   hazards:   [ ... ],         // optional static hazards (see below)
 //   spawnPoints: [ {x,y} ],     // FEET positions (y = where the hurtbox bottom goes)
 //   dropRange: { min, max },    // x-range where guns fall from the sky
@@ -282,24 +284,19 @@ export const LEVELS = [
     id: 'outpost',
     name: 'Desert Outpost',
     tag: 'saber',
-    // A frontier settlement at dusk under twin suns: domed huts on either
-    // side, a sunken market between them, awnings and lookouts above.
+    // A clean duel courtyard under twin suns. Low side awnings create flanks
+    // without hiding fighters behind walls; the upper perch has two approaches.
     solids: [
-      { x: 80, y: 600, w: 460, h: 120 },   // west street
-      { x: 740, y: 600, w: 460, h: 120 },  // east street
-      { x: 540, y: 660, w: 200, h: 60 },   // sunken market
-      { x: 200, y: 520, w: 120, h: 80 },   // west hut
-      { x: 960, y: 520, w: 120, h: 80 },   // east hut
+      { x: 80, y: 600, w: 1120, h: 120 },
     ],
     platforms: [
-      { x: 500, y: 460, w: 280, h: 12 },   // market awning
-      { x: 120, y: 380, w: 180, h: 12 },   // lookouts
-      { x: 980, y: 380, w: 180, h: 12 },
-      { x: 560, y: 300, w: 160, h: 12 },   // vaporator top
+      { x: 260, y: 490, w: 240, h: 12 },
+      { x: 780, y: 490, w: 240, h: 12 },
+      { x: 530, y: 380, w: 220, h: 12 },
     ],
     spawnPoints: [
       { x: 130, y: 600 }, { x: 1150, y: 600 }, { x: 420, y: 600 }, { x: 860, y: 600 },
-      { x: 260, y: 520 }, { x: 1020, y: 520 }, { x: 640, y: 660 }, { x: 640, y: 460 },
+      { x: 280, y: 600 }, { x: 1000, y: 600 }, { x: 550, y: 600 }, { x: 730, y: 600 },
     ],
     dropRange: { min: 150, max: 1130 },
     accent: '#a8743f',
@@ -370,6 +367,10 @@ export const LEVELS = [
       { x: 200, y: 420, w: 160, h: 12 },
       { x: 920, y: 420, w: 160, h: 12 },
     ],
+    movingPlatforms: [
+      { id: 'lift-left', x: 365, y: 760, endY: 440, w: 145, h: 14 },
+      { id: 'lift-right', x: 770, y: 440, endY: 760, w: 145, h: 14 },
+    ],
     spawnPoints: [
       { x: 200, y: 860 }, { x: 1080, y: 860 }, { x: 420, y: 860 }, { x: 860, y: 860 },
       { x: 230, y: 640 }, { x: 1050, y: 640 }, { x: 640, y: 760 }, { x: 640, y: 380 },
@@ -439,9 +440,9 @@ export const LEVELS = [
       { x: 1350, y: 560, w: 80, h: 160 },
     ],
     platforms: [
-      { x: 340, y: 480, w: 160, h: 12 },   // rope bridges
-      { x: 740, y: 440, w: 120, h: 12 },
-      { x: 1100, y: 480, w: 160, h: 12 },
+      { id: 'bridge-0', x: 340, y: 480, w: 160, h: 12, breakable: true },
+      { id: 'bridge-1', x: 740, y: 440, w: 120, h: 12, breakable: true },
+      { id: 'bridge-2', x: 1100, y: 480, w: 160, h: 12, breakable: true },
       { x: 200, y: 360, w: 160, h: 12 },   // branches
       { x: 1240, y: 360, w: 160, h: 12 },
       { x: 640, y: 300, w: 320, h: 12 },   // canopy lookout

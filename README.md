@@ -20,6 +20,20 @@ gantry), **Treetop Village** (no ground below the rope bridges), **Cloud
 Colony** (floating over a sunset cloud sea), **Hangar Bay** (duel on a parked
 shuttle), and **Crystal Mine** (grinders in the pit).
 
+Saber arenas choose their size at the start of each round: **compact** for
+2–3 players, **standard** for 4–5, and **expanded** for 6–8. Compact layouts
+shorten horizontal and vertical travel; expanded layouts widen fighting
+surfaces. Movement speed and jump strength stay the same. The countdown
+shows the selected size, which stays fixed through eliminations that round.
+
+**Reactor Shaft** has two elevators running in opposite directions, alongside
+permanent climbing routes. Jump off or press down to drop through a lift.
+**Treetop Village** has rope bridges that start cracking when stood on:
+after 1.5 seconds they collapse, then rebuild six seconds later. Orange/red
+planks and a draining bar warn of collapse; a green bar shows rebuilding.
+**Desert Outpost** is a broad courtyard with two low side platforms and an
+upper central perch for straightforward saber duels.
+
 With an even number of players (4, 6 or 8), about a third of Saber Duel rounds
 become a **Team Duel**: everyone is split at random into the Light side (blue
 and green blades, spawning left) and the Dark side (red blades, spawning
@@ -133,6 +147,12 @@ predicted, so movement feels instant even though the server is authoritative.
 
 - `npm test` runs the simulation test suite; `node test/online.test.js` runs a
   full lobby/match integration test against a real server process.
+- `node test/arenas.online.test.js` checks real 2-, 4-, and 8-player saber
+  rooms, arena sizes, and synchronized elevator clocks.
+- Saber layout resolution and round-local mechanics live in `shared/arenas.js`.
+  Level definitions can add `movingPlatforms: [{id,x,y,endY,w,h}]` for lifts,
+  or `id` and `breakable: true` on pass-through platforms for collapsing
+  bridges. Timing and size factors live in `shared/constants.js`.
 - The entire game simulation lives in `/shared` and runs identically in Node
   (online mode) and the browser (local mode) — including the seeded RNG for
   weapon drops, so replays are deterministic. The server serves `/shared` to

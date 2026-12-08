@@ -22,8 +22,9 @@ import {
   SABER_THROW_RADIUS, SABER_CATCH_RADIUS,
 } from './constants.js';
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
-import { LEVELS, blastBounds, levelPool } from './levels.js';
+import { blastBounds, levelPool } from './levels.js';
 import { getMode } from './modes.js';
+import { arenaLevel, createArena, stepArena } from './arenas.js';
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
@@ -74,7 +75,7 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
 }
 
 function getLevel(state) {
-  return LEVELS[state.levelIndex] ?? LEVELS[0];
+  return arenaLevel(state);
 }
 
 function createFighter(cfg, index) {
@@ -126,6 +127,7 @@ function createFighter(cfg, index) {
 
 function resetFightersForRound(state) {
   const mode = getMode(state.modeId);
+  state.arena = mode.id === 'saber' ? createArena(state) : null;
   let spawnPoints = getLevel(state).spawnPoints;
   let list = Object.values(state.fighters);
   assignTeams(state, mode, list);
@@ -264,6 +266,7 @@ export function stepGame(state, inputs, dt) {
   }
 
   // --- playing ---
+  stepArena(next);
   if (mode.weaponSpawns) stepWeaponSpawns(next);
   stepDrops(next);
   if (mode.respawn) stepRespawns(next, mode);
@@ -298,11 +301,13 @@ export function stepGame(state, inputs, dt) {
 // the punch loop skips self), and the shim rng only feeds shot spread — the
 // server sim's RNG cursor is never touched. Movement, cooldowns, recoil, and
 // stage physics (incl. bounce pads) all run for real, which is what
-// prediction needs. Mutates and returns `fighter`; caller passes a clone.
-export function predictFighterStep(fighter, input, levelIndex, modeId = 'classic') {
+// prediction needs. Mutates fighter and the optional prediction-owned arena;
+// callers pass clones of authoritative snapshot state.
+export function predictFighterStep(fighter, input, levelIndex, modeId = 'classic', arena = null) {
   const shim = {
     levelIndex,
     modeId,
+    arena,
     fighters: { [fighter.id]: fighter },
     projectiles: [],
     drops: [],
@@ -311,6 +316,7 @@ export function predictFighterStep(fighter, input, levelIndex, modeId = 'classic
     nextEntityId: 1,
     rng: 0,
   };
+  stepArena(shim);
   stepFighter(shim, fighter, input, getMode(modeId));
   fighter.prevInput = { ...input };
   return fighter;

@@ -38,6 +38,7 @@ export class Predictor {
     this.levelIndex = 0;
     this.modeId = 'classic';
     this.phase = null;
+    this.arena = null;
   }
 
   // Stamp + remember one sim tick's input. Always called (the server needs
@@ -52,7 +53,7 @@ export class Predictor {
   // Advance the predicted fighter one tick between snapshots.
   step(input) {
     if (!this.predicted) return;
-    predictFighterStep(this.predicted, input, this.levelIndex, this.modeId);
+    predictFighterStep(this.predicted, input, this.levelIndex, this.modeId, this.arena);
   }
 
   reconcile(snap) {
@@ -62,6 +63,7 @@ export class Predictor {
     this.lastSnapTick = snap.tick;
     this.levelIndex = snap.levelIndex ?? this.levelIndex;
     this.modeId = snap.modeId ?? this.modeId;
+    this.arena = snap.arena ? structuredClone(snap.arena) : null;
     this.phase = snap.phase;
 
     const auth = snap.fighters.find((f) => f.id === this.selfId);
@@ -83,7 +85,7 @@ export class Predictor {
     // jump doesn't re-trigger on every replay.
     this.predicted.prevInput = { ...this.lastAckedInput };
     for (const p of this.pending) {
-      predictFighterStep(this.predicted, p.input, this.levelIndex, this.modeId);
+      predictFighterStep(this.predicted, p.input, this.levelIndex, this.modeId, this.arena);
     }
 
     // Server correction → keep rendering where we were and decay toward the

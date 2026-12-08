@@ -197,6 +197,7 @@ export class GameServer {
       countdownTimer: this.state.countdownTimer,
       roundNumber: this.state.roundNumber,
       levelIndex: this.state.levelIndex,
+      arena: this.state.arena,
       roundWinnerId: this.state.roundWinnerId,
       roundWinnerTeam: this.state.roundWinnerTeam,
       teamRound: this.state.teamRound,
