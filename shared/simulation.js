@@ -22,12 +22,15 @@ import {
   BLOCK_STAGGER_FRAMES, PARRY_WINDOW, SABER_THROW_LIMIT,
   SABER_THROW_OFFSET, SABER_THROW_SPEED, SABER_RETURN_SPEED, SABER_THROW_OUT_FRAMES, SABER_THROW_MAX_FRAMES,
   SABER_THROW_RADIUS, SABER_CATCH_RADIUS,
+  SURVIVAL,
 } from './constants.js';
 import { WEAPONS, WEAPON_IDS } from './weapons.js';
 import { blastBounds, levelPool } from './levels.js';
 import { getMode } from './modes.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
+import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep,
+  stepIntermission, ENEMIES } from './survival.js';
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
@@ -76,6 +79,7 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
   const pool = levelPool(mode.levelTag);
   state.levelIndex = levelIndex ?? pool[Math.floor(nextRandom(state) * pool.length)];
   resetFightersForRound(state);
+  if (mode.survival) initializeSurvival(state);
   return state;
 }
 
@@ -94,6 +98,8 @@ function createFighter(cfg, index) {
     aimX: index % 2 === 0 ? 1 : -1,
     aimY: 0,
     hp: MAX_HP,
+    maxHp: MAX_HP,
+    isNpc: false,
     alive: true,
     roundWins: 0,
     kills: 0,
@@ -181,7 +187,7 @@ function assignTeams(state, mode, list) {
 }
 
 function sameTeam(state, a, b) {
-  return state.teamRound && a && b && a.id !== b.id && a.team != null && a.team === b.team;
+  return (state.teamRound || getMode(state.modeId).survival) && a && b && a.id !== b.id && a.team != null && a.team === b.team;
 }
 
 // Shared between round resets and mid-round respawns so the two can't drift.
@@ -190,7 +196,7 @@ function resetFighterCombatState(f) {
   f.roundStats = emptyRoundStats();
   f.vx = 0;
   f.vy = 0;
-  f.hp = MAX_HP;
+  f.hp = f.maxHp ?? MAX_HP;
   f.alive = true;
   f.onGround = false;
   f.jumpsRemaining = AIR_JUMPS;
@@ -238,6 +244,10 @@ export function stepGame(state, inputs, dt) {
   const mode = getMode(next.modeId);
 
   switch (next.phase) {
+    case 'intermission': {
+      stepIntermission(next);
+      return next;
+    }
     case 'countdown': {
       next.countdownTimer -= 1;
       // Inputs tracked but ignored, so held buttons don't edge-trigger at start.
@@ -274,15 +284,16 @@ export function stepGame(state, inputs, dt) {
   }
 
   // --- playing ---
+  if (mode.survival) stepSurvivalSpawns(next, createFighter, resetFighterCombatState);
   stepArena(next);
   if (mode.weaponSpawns) stepWeaponSpawns(next);
   stepDrops(next);
   if (mode.respawn) stepRespawns(next, mode);
 
   for (const fighter of Object.values(next.fighters)) {
-    const input = inputs[fighter.id] || EMPTY_INPUT;
+    const input = fighter.isNpc ? enemyInputs(next, fighter) : inputs[fighter.id] || EMPTY_INPUT;
     if (fighter.alive) {
-      if (mode.id === 'saber') fighter.roundStats.survivalFrames++;
+      if (mode.id === 'saber' || mode.survival) fighter.roundStats.survivalFrames++;
       stepFighter(next, fighter, input, mode);
     }
     fighter.prevInput = { ...input };
@@ -297,6 +308,7 @@ export function stepGame(state, inputs, dt) {
   recordSaberFeedback(next);
   if (mode.bomb) stepBomb(next, mode);
   if (mode.rounds) checkRoundEnd(next);
+  if (mode.survival) finishSurvivalStep(next, resetFighterCombatState);
   // A gun-game final kill can end the match mid-tick; don't tick the clock then.
   if (next.matchTimer != null && next.phase === 'playing') stepMatchTimer(next);
 
@@ -424,6 +436,7 @@ function updateAim(fighter, input) {
 
 function applyMovementInput(state, fighter, input, level) {
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const moveSpeed = fighter.moveSpeed ?? MOVE_SPEED;
 
   // Dash: a committed burst in the held direction (or facing). One per
   // cooldown; airborne dashes are limited and refresh on landing.
@@ -443,7 +456,7 @@ function applyMovementInput(state, fighter, input, level) {
   } else if (fighter.onGround) {
     const icy = isOnIce(fighter, level);
     if (dir !== 0) {
-      const top = fighter.blocking ? MOVE_SPEED * BLOCK_MOVE_FACTOR : MOVE_SPEED;
+      const top = fighter.blocking ? moveSpeed * BLOCK_MOVE_FACTOR : moveSpeed;
       fighter.vx += dir * GROUND_ACCEL * (icy ? ICE_ACCEL_FACTOR : 1);
       fighter.vx = clamp(fighter.vx, -top, top);
     } else {
@@ -452,7 +465,7 @@ function applyMovementInput(state, fighter, input, level) {
     }
   } else if (dir !== 0) {
     fighter.vx += dir * AIR_ACCEL;
-    fighter.vx = clamp(fighter.vx, -MOVE_SPEED, MOVE_SPEED);
+    fighter.vx = clamp(fighter.vx, -moveSpeed, moveSpeed);
   } else {
     fighter.vx *= AIR_DRAG;
   }
@@ -553,7 +566,7 @@ function trySaberSwing(state, fighter, input, weapon) {
   fighter.fireCooldown = weapon.fireCooldown;
   fighter.swingFrames = weapon.swingFrames;
   state.events.push({
-    type: 'saberSwing', id: fighter.id,
+    type: 'saberSwing', id: fighter.id, weaponId: weapon.id,
     x: fighter.x + fighter.aimX * weapon.range,
     y: fighter.y + fighter.aimY * weapon.range,
     aimX: fighter.aimX, aimY: fighter.aimY,
@@ -589,7 +602,8 @@ function stepSaberHits(state) {
         clashSabers(state, attacker, victim, weapon);
         break; // this swing is spent
       }
-      damageFighter(state, victim, weapon.damage, attacker.id, {
+      const damage = attacker.isNpc ? ENEMIES[attacker.npcType].damage : weapon.damage;
+      damageFighter(state, victim, damage, attacker.id, {
         vx: attacker.aimX * weapon.knockback,
         vy: attacker.aimY * weapon.knockback - 2,
       }, 'saber');
@@ -607,7 +621,7 @@ function blockSwing(state, attacker, blocker, x = (attacker.x + blocker.x) / 2, 
     attacker.dashFrames = 0;
     attacker.vx = 0;
   }
-  state.events.push({ type: 'saberBlock', id: blocker.id, attackerId: attacker.id, x, y, parry });
+  state.events.push({ type: 'saberBlock', id: blocker.id, attackerId: attacker.id, x, y, parry, weaponId: blocker.weaponId });
 }
 
 function clashSabers(state, a, b, weapon) {
@@ -625,6 +639,7 @@ function clashSabers(state, a, b, weapon) {
   b.fireCooldown = weapon.fireCooldown;
   state.events.push({
     type: 'saberClash',
+    weaponId: weapon.id,
     fighterIds: [a.id, b.id],
     x: (a.x + b.x) / 2,
     y: (a.y + b.y) / 2 + GUN_MOUNT_Y,
@@ -949,6 +964,7 @@ function damageFighter(state, victim, damage, attackerId, impulse, cause = 'comb
     return;
   }
   victim.hp -= damage;
+  if (getMode(state.modeId).survival && !victim.isNpc) victim.invulnFrames = SURVIVAL.hitInvuln;
   victim.vx += impulse.vx;
   victim.vy += impulse.vy;
   victim.onGround = false;

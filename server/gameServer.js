@@ -5,7 +5,7 @@
 import { createInitialState, stepGame, EMPTY_INPUT } from '../shared/simulation.js';
 import { TICK_RATE, SNAPSHOT_RATE, DT } from '../shared/constants.js';
 import { matchStart, snapshot, matchEnd } from '../shared/protocol.js';
-import { standingsForMode } from '../shared/modes.js';
+import { standingsForMode, getMode } from '../shared/modes.js';
 import { recordSaberElimination } from '../shared/feedback.js';
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -122,11 +122,12 @@ export class GameServer {
       this.pendingEvents.push({ type: 'death', id: playerId, x: fighter.x, y: fighter.y });
       delete this.state.fighters[playerId];
     }
-    // With fewer than 2 fighters left the match can't continue — the last
-    // one standing wins now.
-    const remaining = Object.values(this.state.fighters);
-    if (remaining.length < 2 && this.timer) {
-      this.state.winnerId = remaining[0]?.id ?? null;
+    // PvP needs two humans; co-op continues solo. NPCs never count as room
+    // participants, and cannot keep an abandoned match running.
+    const remaining = Object.values(this.state.fighters).filter((f) => !f.isNpc);
+    const cooperative = getMode(this.state.modeId).survival;
+    if (remaining.length < (cooperative ? 1 : 2) && this.timer) {
+      this.state.winnerId = cooperative ? null : remaining[0]?.id ?? null;
       this.finish();
     }
   }
@@ -147,6 +148,12 @@ export class GameServer {
       aimX: Math.round(f.aimX * 100) / 100,
       aimY: Math.round(f.aimY * 100) / 100,
       hp: Math.round(f.hp),
+      maxHp: f.maxHp,
+      isNpc: f.isNpc,
+      npcType: f.npcType,
+      moveSpeed: f.moveSpeed,
+      spawnFrames: f.spawnFrames,
+      attackWindup: f.attackWindup,
       alive: f.alive,
       roundWins: f.roundWins,
       kills: f.kills,
@@ -200,6 +207,7 @@ export class GameServer {
       roundNumber: this.state.roundNumber,
       levelIndex: this.state.levelIndex,
       arena: this.state.arena,
+      survival: this.state.survival,
       killFeed: this.state.killFeed,
       roundHighlights: this.state.roundHighlights,
       roundWinnerId: this.state.roundWinnerId,

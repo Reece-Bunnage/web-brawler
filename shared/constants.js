@@ -87,6 +87,14 @@ export const FIGHTER_COLORS = [
   '#b57bff', '#ff5fb7', '#5ff2e6', '#e8e8e8', // purple, pink, teal, white
 ];
 export const MAX_PLAYERS = 8;             // online room size
+
+export const SURVIVAL = {
+  waves: 5, playerHp: 150, hitInvuln: 30, intermission: 180,
+  spawnInterval: 42, spawnWarning: 60, corpseLife: 90, maxActive: 12,
+  baseEnemies: 3, perWave: 2, perExtraPlayer: 2, attackRange: 72,
+  attackHeight: 54, jumpHeight: 65, jumpApproach: 180, maxAttackers: 2,
+  targetHold: 120, targetCrowdPenalty: 320,
+};
 export const HIT_FLINCH_FRAMES = 6;       // brief control loss when shot
 
 // Punch (unarmed)

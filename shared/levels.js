@@ -592,6 +592,26 @@ export const LEVELS = [
       particles: { color: '#dcc6ff', count: 35, speed: 6, size: 1.6 },
     },
   },
+  {
+    id: 'dojo', name: 'Moonlit Dojo', tag: 'survival', width: 1536,
+    solids: [
+      { x: 0, y: 600, w: 1536, h: 120 },
+      { x: -40, y: -200, w: 40, h: 920 },
+      { x: 1536, y: -200, w: 40, h: 920 },
+    ],
+    platforms: [
+      { x: 250, y: 480, w: 220, h: 12 },
+      { x: 1066, y: 480, w: 220, h: 12 },
+      { x: 658, y: 390, w: 220, h: 12 },
+    ],
+    spawnPoints: Array.from({ length: 8 }, (_, i) => ({ x: 320 + i * 128, y: 600 })),
+    enemySpawns: [{ x: 80, y: 600 }, { x: 1456, y: 600 }],
+    dropRange: { min: 100, max: 1436 }, accent: '#392c43',
+    mechanicHint: 'Fight together. Click/F to slash; right-click/E to block. Allies return between waves.',
+    theme: { sky: ['#15162e', '#493451'], haze: '#30253f', edge: '#be9b76',
+      suns: [{ x: 0.78, y: 0.2, r: 44, color: '#eee4cc' }],
+      particles: { color: '#ffb7cd', count: 28, speed: 8, size: 2 } },
+  },
 ];
 
 // Indices of the levels a mode plays: those tagged with the mode's levelTag,

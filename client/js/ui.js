@@ -54,6 +54,7 @@ export function showModeSelect({ onSelect, onBack }) {
 
 // One standings line per mode family: rounds won, kills/deaths, or ladder rung.
 function standingLine(entry, mode) {
+  if (mode.survival) return `${entry.name} — ${entry.kills} enemies defeated · ${entry.deaths} falls`;
   if (mode.winCondition === 'kills') {
     return `${entry.name} — ${entry.kills} kill${entry.kills === 1 ? '' : 's'} · ${entry.deaths} death${entry.deaths === 1 ? '' : 's'}`;
   }
@@ -67,6 +68,8 @@ export function showResults({ standings, modeId = 'classic', onRematch, onMenu, 
   const mode = getMode(modeId);
   const box = panel('RESULTS');
   if (mode.id !== 'classic') box.appendChild(el('p', 'hint', mode.name));
+  if (mode.survival) box.appendChild(el('h2', null,
+    standings.length && standings.every((entry) => entry.winner) ? 'TEAM VICTORY — FIVE WAVES CLEARED!' : 'THE TEAM FELL — TRY AGAIN'));
   const list = el('ol', 'standings');
   standings.forEach((entry) => {
     const li = el('li', null, `${standingLine(entry, mode)}${entry.winner ? '  🏆' : ''}`);
@@ -148,10 +151,11 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', onReady
 
   if (isHost) {
     const start = el('button', 'btn btn-primary', 'Start Match');
-    start.disabled = !(players.length >= 2 && players.every((p) => p.ready));
+    const minimum = getMode(modeId).minPlayers ?? 2;
+    start.disabled = !(players.length >= minimum && players.every((p) => p.ready));
     start.onclick = onStart;
     box.appendChild(start);
-    if (start.disabled) box.appendChild(el('p', 'hint', `Needs 2–${MAX_PLAYERS} players, all ready.`));
+    if (start.disabled) box.appendChild(el('p', 'hint', `Needs ${minimum}–${MAX_PLAYERS} players, all ready.`));
   } else {
     box.appendChild(el('p', 'hint', 'Waiting for the host to start…'));
   }

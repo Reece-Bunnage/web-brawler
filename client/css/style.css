@@ -38,6 +38,8 @@ body {
   gap: 14px;
   align-items: center;
   max-width: 720px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
 
 .panel-title {

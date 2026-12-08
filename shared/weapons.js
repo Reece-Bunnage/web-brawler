@@ -96,5 +96,8 @@ export const WEAPONS = {
   },
 };
 
+// Survival uses steel swords and finite damage; PvP sabers stay lethal.
+WEAPONS.katana = { ...WEAPONS.saber, id: 'katana', name: 'Katana', damage: 60 };
+
 // The sky-drop pool: guns only — melee weapons are mode-equipped, never drop.
 export const WEAPON_IDS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].melee);

@@ -8,6 +8,7 @@ import {
   ROUND_WINS_TARGET, TICK_RATE, FINAL_KILL_SLOWMO_FRAMES,
   BRIDGE_LOAD_FRAMES, BRIDGE_REBUILD_FRAMES,
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, KILL_FEED_FRAMES,
+  SURVIVAL,
 } from '/shared/constants.js';
 import { WEAPONS } from '/shared/weapons.js';
 import { worldSize } from '/shared/levels.js';
@@ -342,7 +343,7 @@ export class Renderer {
 
     // Screen space: HUD and banners are pinned to the view.
     this.drawHUD(state);
-    if (state.modeId === 'saber') {
+    if (state.modeId === 'saber' || state.survival) {
       this.drawPlayerMarkers(state);
       this.drawKillFeed(state);
     }
@@ -365,6 +366,7 @@ export class Renderer {
       return; // banners wait until the replay ends
     }
     if (state.phase === 'countdown') this.drawCountdown(state);
+    if (state.survival) this.drawSurvivalStatus(state);
     if (state.phase === 'roundEnd') this.drawRoundBanner(state);
     if (state.phase === 'ended') this.drawWinner(state);
   }
@@ -845,6 +847,7 @@ export class Renderer {
     }
     ctx.strokeStyle = f.color;
     ctx.fillStyle = f.color;
+
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
 
@@ -877,6 +880,18 @@ export class Renderer {
     ctx.fill();
     ctx.fillStyle = f.color;
 
+    if (f.isNpc) {
+      // Masks, scarf and helmet distinguish roles beyond enemy colors.
+      ctx.fillStyle = '#222432';ctx.fillRect(-8, -29, 16, 5);
+      ctx.fillStyle = '#ffffff';ctx.fillRect(f.facing * 3, -28, 3, 2);
+      ctx.fillStyle = f.color;
+      if (f.npcType === 'flanker') {
+        ctx.beginPath();ctx.moveTo(-f.facing * 6, -16);ctx.lineTo(-f.facing * 23, -8);ctx.lineTo(-f.facing * 8, -10);ctx.fill();
+      }
+      if (f.npcType === 'guard' || f.npcType === 'elite') {
+        ctx.fillRect(-11, -37, 22, 6);ctx.fillRect(-12, -32, 4, 16);ctx.fillRect(8, -32, 4, 16);
+      }
+    }
     // Arms + weapon along the aim direction.
     const angle = Math.atan2(f.aimY ?? 0, f.aimX ?? f.facing);
     if (f.weaponId) {
@@ -905,14 +920,15 @@ export class Renderer {
     const top = f.y - FIGHTER_HURTBOX.h / 2;
     ctx.fillStyle = 'rgba(10,12,20,0.7)';
     ctx.fillRect(f.x - barW / 2, top - 18, barW, 6);
-    ctx.fillStyle = hpColor(f.hp);
-    ctx.fillRect(f.x - barW / 2, top - 18, barW * Math.max(0, f.hp) / MAX_HP, 6);
+    ctx.fillStyle = hpColor(f.hp / (f.maxHp ?? MAX_HP) * MAX_HP);
+    ctx.fillRect(f.x - barW / 2, top - 18, barW * Math.max(0, f.hp) / (f.maxHp ?? MAX_HP), 6);
     ctx.fillStyle = f.color;
     ctx.font = 'bold 11px system-ui';
     ctx.textAlign = 'center';
     ctx.fillText(f.name, f.x, top - 24);
-    if (f.weaponId === 'saber' || f.saberOut) {
+    if (f.weaponId === 'saber' || f.weaponId === 'katana' || f.saberOut) {
       for (let i = 0; i < SABER_THROW_LIMIT; i++) {
+        if (f.weaponId === 'katana') break;
         ctx.fillStyle = i < f.throwsLeft ? '#91eeff' : '#344052';
         ctx.fillRect(f.x - 19 + i * 8, top - 10, 6, 3);
       }
@@ -923,6 +939,13 @@ export class Renderer {
       ctx.fillRect(f.x - 22, top - 4, 44, 4);
       ctx.fillStyle = !ready ? '#ff8b7d' : ratio < 0.25 ? '#ffcc71' : '#8fe9ff';
       ctx.fillRect(f.x - 22, top - 4, 44 * Math.max(0, Math.min(1, ratio)), 4);
+    }
+    if (f.isNpc && (f.attackWindup > 0 || f.spawnFrames > 0)) {
+      ctx.save();ctx.fillStyle = f.spawnFrames > 0 ? '#bdeaff' : '#ffb76d';
+      ctx.font = 'bold 13px system-ui';
+      ctx.fillText(f.spawnFrames > 0 ? 'INCOMING' : '! STRIKE', f.x, top - 43);
+      ctx.strokeStyle = ctx.fillStyle;ctx.lineWidth = 2;
+      ctx.beginPath();ctx.arc(f.x, f.y, 38, 0, Math.PI * 2);ctx.stroke();ctx.restore();
     }
     if (f.staggerFrames > 0) {
       ctx.save();
@@ -1420,7 +1443,7 @@ export class Renderer {
   drawHUD(state) {
     const { ctx } = this;
     const mode = getMode(state.modeId);
-    const fighters = Object.values(state.fighters);
+    const fighters = Object.values(state.fighters).filter((f) => !f.isNpc);
     // One row of slots along the bottom. Up to five fit at full width; with
     // more players (up to 8) the slots narrow so the row still fits the stage.
     const slotW = Math.min(210, Math.floor((STAGE.width - 16) / Math.max(1, fighters.length)));
@@ -1459,12 +1482,15 @@ export class Renderer {
       } else {
         ctx.fillStyle = 'rgba(255,255,255,0.12)';
         ctx.fillRect(x + 20, y + 30, barW, 8);
-        ctx.fillStyle = f.alive ? hpColor(f.hp) : '#555';
-        ctx.fillRect(x + 20, y + 30, barW * Math.max(0, f.hp) / MAX_HP, 8);
+        ctx.fillStyle = f.alive ? hpColor(f.hp / (f.maxHp ?? MAX_HP) * MAX_HP) : '#555';
+        ctx.fillRect(x + 20, y + 30, barW * Math.max(0, f.hp) / (f.maxHp ?? MAX_HP), 8);
       }
 
       // Bottom row is the mode's score: round pips, K/D, or the weapon ladder.
-      if (mode.winCondition === 'kills') {
+      if (mode.survival) {
+        ctx.fillStyle = '#e8e8ef';ctx.font = '12px system-ui';
+        ctx.fillText(f.alive ? `${f.kills} defeated` : 'Returns next wave', x + 20, y + 54);
+      } else if (mode.winCondition === 'kills') {
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.font = 'bold 13px system-ui';
         ctx.fillText(`K ${f.kills ?? 0} · D ${f.deaths ?? 0}`, x + 20, y + 54);
@@ -1583,10 +1609,11 @@ export class Renderer {
     ctx.textAlign = 'center';
     for (const f of Object.values(state.fighters)) {
       if (!f.alive) continue;
+      if (f.isNpc) continue;
       const own = this.playerLabels[f.id];
-      const side = state.teamRound ? TEAM_COLORS[f.team] : null;
+      const side = state.survival ? { symbol: '▲', color: '#8fe9ff' } : state.teamRound ? TEAM_COLORS[f.team] : null;
       if (!own && !side) continue;
-      const text = own ? own + (side ? ` · ${side.symbol} ${f.team.toUpperCase()}` : '') : side.symbol;
+      const text = own ? own + (side ? ` · ${side.symbol} ${state.survival ? 'ALLY' : f.team.toUpperCase()}` : '') : side.symbol;
       ctx.font = own ? 'bold 14px system-ui' : 'bold 16px system-ui';
       const width = ctx.measureText(text).width + 16;
       const point = this.camera.worldToScreen(f.x, f.y - FIGHTER_HURTBOX.h / 2 - 58);
@@ -1648,6 +1675,26 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawSurvivalStatus(state) {
+    const { ctx } = this, run = state.survival;
+    const remaining = run.pending.length + Object.values(state.fighters).filter((f) => f.isNpc && f.alive).length;
+    const alive = Object.values(state.fighters).filter((f) => !f.isNpc && f.alive).length;
+    ctx.save();ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(13,18,30,0.92)';ctx.fillRect(STAGE.width / 2 - 235, 14, 470, 58);
+    ctx.fillStyle = '#ffe0a1';ctx.font = 'bold 23px system-ui';
+    ctx.fillText(`SWORD SURVIVAL · WAVE ${run.wave}/${SURVIVAL.waves}`, STAGE.width / 2, 39);
+    ctx.fillStyle = '#e2eaf6';ctx.font = '16px system-ui';
+    ctx.fillText(`${remaining} enemies remaining · ${alive} allies standing`, STAGE.width / 2, 61);
+    if (state.phase === 'intermission') {
+      ctx.fillStyle = 'rgba(12,16,26,0.88)';ctx.fillRect(0, STAGE.height / 2 - 55, STAGE.width, 110);
+      ctx.fillStyle = '#b6ffca';ctx.font = 'bold 42px system-ui';
+      ctx.fillText(`WAVE ${run.wave} CLEARED`, STAGE.width / 2, STAGE.height / 2 - 8);
+      ctx.fillStyle = '#ffffff';ctx.font = '22px system-ui';
+      ctx.fillText(`Team restored · Next wave in ${Math.ceil(run.breakTimer / TICK_RATE)}`, STAGE.width / 2, STAGE.height / 2 + 30);
+    }
+    ctx.restore();
+  }
+
   drawRoundBanner(state) {
     const { ctx } = this;
     const winner = state.roundWinnerId ? state.fighters[state.roundWinnerId] : null;
@@ -1672,7 +1719,13 @@ export class Renderer {
     ctx.fillStyle = winner ? winner.color : '#ffffff';
     ctx.font = 'bold 72px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(winner ? `${winner.name} WINS THE MATCH!` : 'DRAW!', STAGE.width / 2, STAGE.height / 2 - 40);
+    const text = state.survival ? state.survival.victory ? 'TEAM VICTORY!' : 'THE TEAM FELL'
+      : winner ? `${winner.name} WINS THE MATCH!` : 'DRAW!';
+    ctx.fillText(text, STAGE.width / 2, STAGE.height / 2 - 40);
+    if (state.survival) {
+      ctx.font = '24px system-ui';
+      ctx.fillText(`${state.survival.cleared} / ${SURVIVAL.waves} waves cleared`, STAGE.width / 2, STAGE.height / 2 + 4);
+    }
     this.drawRoundHighlights(state, STAGE.height / 2 + 30);
     ctx.textAlign = 'left';
   }
@@ -1731,6 +1784,7 @@ export function interpolateSnapshots(a, b, t) {
     roundNumber: b.roundNumber,
     levelIndex: b.levelIndex,
     arena: b.arena,
+    survival: b.survival,
     killFeed: b.killFeed,
     roundHighlights: b.roundHighlights,
     roundWinnerId: b.roundWinnerId,
@@ -1757,6 +1811,14 @@ function line(ctx, x1, y1, x2, y2) {
 
 function drawGunShape(ctx, weaponId, color = '#cdd3ea') {
   switch (weaponId) {
+    case 'katana': {
+      ctx.fillStyle = '#302934';ctx.fillRect(-2, -3, 12, 6);
+      ctx.fillStyle = '#d5ad65';ctx.fillRect(9, -6, 3, 12);
+      ctx.fillStyle = '#dce7ef';
+      ctx.beginPath();ctx.moveTo(12, -2);ctx.lineTo(52, -2);ctx.lineTo(46, 3);ctx.lineTo(12, 3);ctx.closePath();ctx.fill();
+      ctx.strokeStyle = '#ffffff';ctx.lineWidth = 1;line(ctx, 13, 2, 46, 2);
+      break;
+    }
     case 'saber': {
       // Hilt + a glowing blade: colored halo around a white-hot core.
       ctx.fillStyle = '#9aa0b4';

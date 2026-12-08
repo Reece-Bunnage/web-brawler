@@ -13,6 +13,29 @@ The map changes every round. Most modes rotate through **Classic**, **Twin
 Towers** (mind the gap), **Islands**, **The Pit**, **Skyline**, **The
 Canyon**, **Sawmill**, **The Foundry**, and **The Gauntlet**.
 
+**Sword Survival (prototype)** is a cooperative sword mode for **1–8 players
+online**, or two players sharing a keyboard locally. Everyone fights on the
+same team in the **Moonlit Dojo**. Clear five waves of swordsmen, fast flankers
+and armored guards, ending with an elite captain. Enemy numbers grow with the
+wave and team size; enemies enter in warned batches so the arena stays readable.
+
+Choose Sword Survival in the local mode menu, or select it in the online lobby
+and ready up. A solo online host can start without a second player. Click/F
+slashes with a katana; right-click/E blocks online. Local P2 uses period to
+slash and semicolon to block. Movement, double jumps, dashes, directional
+guards, perfect parries and clashes work as usual. Katanas have steel blades
+and metallic swing/clash sounds. Regular enemies take one unblocked slash,
+armored guards two, and the captain four. Enemy masks, scarves and helmets
+distinguish their roles, while **INCOMING** and **! STRIKE** warn of danger.
+
+Players have 150 HP, can survive several ordinary hits, and briefly resist
+follow-up damage after a hit. Friendly fire is disabled. Fallen allies wait
+for the wave to end; clearing it fully heals and restores the team before a
+short recovery break and countdown. If everyone falls, the run ends. Clearing
+wave five wins together. The player HUD and final standings include humans
+only; NPCs do not consume the eight player slots. This first version uses one
+arena and simple platform-aware AI, ready for playtesting and balance tuning.
+
 **Saber Duel** has its own sci-fi arenas: **Desert Outpost** (twin suns),
 **Lava Refinery** (touch the lava and you're out), **Reactor Shaft** (a
 bottomless shaft down the middle), **Ice Base** (launch pads up to the
@@ -169,6 +192,13 @@ predicted, so movement feels instant even though the server is authoritative.
 
 - `npm test` runs the simulation test suite; `node test/online.test.js` runs a
   full lobby/match integration test against a real server process.
+- `node test/survival.test.js` checks co-op damage, NPC navigation, wave
+  progression, recovery, defeat, victory and control-driven five-wave runs.
+  `node test/survival.online.test.js` checks real solo, two- and eight-player
+  rooms, synchronized NPC warnings and continuing after a teammate leaves.
+- Sword Survival's wave director, enemy role data and AI inputs live in
+  `shared/survival.js`; shared tuning lives in `shared/constants.js`. NPCs run
+  only in the authoritative sim and send poses/wind-ups through snapshots.
 - `node test/arenas.online.test.js` checks real 2-, 4-, and 8-player saber
   rooms, arena sizes, and synchronized terrain clocks across every saber map.
 - `node test/feedback.browser.test.mjs` optionally checks Canvas rendering,

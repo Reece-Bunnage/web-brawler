@@ -94,13 +94,15 @@ export class AudioManager {
       case 'bombArm': this._bombPass(); break;
       case 'bombPass': this._bombPass(); break;
       case 'bombExplode': this._explosion({ radius: 90 }); break;
-      case 'saberSwing': this._saberSwing(); break;
-      case 'saberClash': this._saberClash(); break;
+      case 'saberSwing': ev.weaponId === 'katana' ? this._steelSwing() : this._saberSwing(); break;
+      case 'saberClash': ev.weaponId === 'katana' ? this._steelClash() : this._saberClash(); break;
       case 'crystalBreak': this._saberClash(); break;
-      case 'saberBlock': ev.parry ? this._saberParry() : this._saberBlock(); break;
+      case 'saberBlock': ev.parry ? this._saberParry() : ev.weaponId === 'katana' ? this._steelClash() : this._saberBlock(); break;
       case 'guardBreak': this._guardBreak(); break;
       case 'saberThrow': this._saberThrow(); break;
       case 'saberCatch': this._saberCatch(); break;
+      case 'enemySpawn': if (this._throttle('enemySpawn', 0.2)) this._tone({ freq: 180, freqEnd: 100, type: 'triangle', decay: 0.16, gain: 0.14 }); break;
+      case 'waveClear': this._roundEnd(); break;
       case 'roundStart': this._go(); break;
       case 'roundEnd': this._roundEnd(); break;
       case 'matchEnd': this._matchEnd(); break;
@@ -210,6 +212,18 @@ export class AudioManager {
     // Rising whoosh with a faint harmonic hum under it.
     this._noise({ duration: 0.14, type: 'bandpass', freq: 320, freqEnd: 1300, q: 2.5, gain: 0.3 });
     this._tone({ freq: 110, freqEnd: 170, type: 'sawtooth', decay: 0.12, gain: 0.1 });
+  }
+
+  _steelSwing() {
+    if (!this._throttle('steelSwing', 0.035)) return;
+    this._noise({ duration: 0.12, type: 'bandpass', freq: 1000, freqEnd: 3200, q: 0.8, gain: 0.3 });
+  }
+
+  _steelClash() {
+    if (!this._throttle('steelClash', 0.05)) return;
+    this._tone({ freq: 1200, freqEnd: 1100, type: 'triangle', decay: 0.2, gain: 0.2 });
+    this._tone({ freq: 1730, type: 'sine', decay: 0.15, gain: 0.14 });
+    this._noise({ duration: 0.035, type: 'highpass', freq: 3600, gain: 0.2 });
   }
 
   _saberClash() {

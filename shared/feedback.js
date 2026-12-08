@@ -7,7 +7,7 @@ export function emptyRoundStats() {
 }
 
 export function recordSaberFeedback(state) {
-  if (state.modeId !== 'saber') return;
+  if (state.modeId !== 'saber' && state.modeId !== 'survival') return;
   for (const ev of state.events) {
     if (ev.type === 'death') recordSaberElimination(state, ev);
     if (ev.type === 'saberBlock') {
@@ -22,7 +22,7 @@ export function recordSaberFeedback(state) {
 }
 
 export function recordSaberElimination(state, ev) {
-  if (state.modeId !== 'saber') return;
+  if (state.modeId !== 'saber' && state.modeId !== 'survival') return;
   const victim = state.fighters[ev.id];
   const killer = ev.attackerId && ev.attackerId !== ev.id ? state.fighters[ev.attackerId] : null;
   if (killer?.roundStats) killer.roundStats.kills++;

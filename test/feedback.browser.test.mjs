@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { readFile, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import WebSocket from 'ws';
@@ -14,7 +14,7 @@ const page = `<!doctype html><body style="margin:0;background:#0c101a;color:whit
 <script type="module">
 import { Renderer, interpolateSnapshots } from '/client/js/renderer.js';
 import { AudioManager } from '/client/js/audio.js';
-import { createInitialState } from '/shared/simulation.js';
+import { createInitialState, stepGame } from '/shared/simulation.js';
 import { roundHighlightsFor } from '/shared/feedback.js';
 import { LEVELS } from '/shared/levels.js';
 try {
@@ -42,10 +42,47 @@ try {
     const rendered=interpolateSnapshots(snap,snap,0.5);
     check(rendered.killFeed.length===4 && rendered.roundHighlights.length===state.roundHighlights.length,'Snapshot feedback lost');
   }
+  const survivalGrid=document.createElement('div');
+  survivalGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(survivalGrid);
+  for(const [count,phase] of [[1,'playing'],[8,'playing'],[2,'intermission'],[8,'ended']]){
+    let s=createInitialState(Array.from({length:count},(_,i)=>({id:'ally'+i,name:'Ally '+(i+1)})),1,null,'survival');
+    s.phase='playing';s.survival.wave=5;
+    s.survival.pending=Array.from({length:14},(_,i)=>['swordsman','flanker','guard','elite'][i%4]);
+    Object.values(s.fighters).forEach(f=>f.invulnFrames=100000);
+    for(let i=0;i<600;i++)s=stepGame(s,{},1/60);
+    Object.values(s.fighters).forEach(f=>f.invulnFrames=0);
+    const npc=Object.values(s.fighters).find(f=>f.isNpc);npc.attackWindup=20;
+    s.phase=phase;
+    if(phase==='intermission'){s.survival.cleared=4;s.survival.breakTimer=150;}
+    if(phase==='ended'){s.survival.cleared=5;s.survival.victory=true;s.winnerId='players';}
+    const box=document.createElement('div');survivalGrid.append(box);box.append('Sword Survival / '+count+' players / '+phase);
+    const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';box.append(c);
+    const r=new Renderer(c);r.playerLabels={ally0:'YOU'};
+    const labels=[], original=r.ctx.fillText.bind(r.ctx);
+    r.ctx.fillText=(text,...args)=>{labels.push(text);original(text,...args)};
+    r.drawHUD(s);check(!labels.some(text=>/Swordsman|Flanker|Armored Guard|Elite Captain/.test(text)),'NPC leaked into player HUD');
+    r.draw(s);
+    const snapshot={...s,fighters:Object.values(s.fighters)};
+    check(interpolateSnapshots(snapshot,snapshot,0.5).survival.wave===5,'Survival state lost in interpolation');
+  }
+  const frame=document.createElement('iframe');frame.style.cssText='width:1280px;height:720px';frame.src='/play?seed=1';document.body.append(frame);
+  await new Promise(resolve=>frame.onload=resolve);
+  const doc=frame.contentDocument;
+  const wait=async(check)=>{for(let i=0;i<100&&!check();i++)await new Promise(r=>setTimeout(r,25));check()||(()=>{throw new Error('Local menu did not load')})()};
+  await wait(()=>Array.from(doc.querySelectorAll('button')).some(b=>b.textContent.startsWith('Local')));
+  Array.from(doc.querySelectorAll('button')).find(b=>b.textContent.startsWith('Local')).click();
+  const card=Array.from(doc.querySelectorAll('button')).find(b=>b.textContent.startsWith('Sword Survival'));
+  check(card,'Sword Survival missing from mode menu');
+  const bounds=doc.querySelector('.panel').getBoundingClientRect();check(bounds.top>=0&&bounds.bottom<=722,'Mode menu overflows viewport');
+  card.click();await wait(()=>frame.contentWindow.__game?.state.modeId==='survival');
+  check(Object.keys(frame.contentWindow.__game.state.fighters).length===2,'Local co-op does not start with two humans');
+  frame.contentWindow.__game.stop();frame.remove();
   const NativeContext=window.AudioContext;
   window.AudioContext=class extends OfflineAudioContext {constructor(){super(1,44100,44100)}resume(){return Promise.resolve()}};
   const cues=[{type:'saberBlock',parry:false},{type:'saberBlock',parry:true},{type:'saberClash'},
-    {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberThrow'},{type:'saberCatch'}];
+    {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberThrow'},{type:'saberCatch'},
+    {type:'saberSwing',weaponId:'katana'},{type:'saberClash',weaponId:'katana'},
+    {type:'saberBlock',weaponId:'katana',parry:false}];
   const samples=[];
   for(const cue of [...cues,{type:'muted'},{type:'crowd'}]){
     const audio=new AudioManager();audio.muted=false;audio.volume=0.5;audio.unlock();
@@ -54,7 +91,7 @@ try {
     else audio.addEvent(cue);
     const buffer=await audio.ctx.startRendering(), data=buffer.getChannelData(0);
     let energy=0,peak=0;for(const value of data){check(Number.isFinite(value),'Nonfinite audio');energy+=value*value;peak=Math.max(peak,Math.abs(value));}
-    check(cue.type==='muted'?energy<1e-10:energy>0.01,'Cue must sound, mute must silence');
+    check(cue.type==='muted'?energy<1e-10:energy>0.01,'Cue must sound, mute must silence: '+JSON.stringify(cue)+' energy='+energy);
     check(peak<1,'Audio clipping: '+cue.type+' '+peak);
     samples.push({cue:cue.type,parry:cue.parry,energy:Math.round(energy*1000)/1000,peak:Math.round(peak*1000)/1000});
     audio.setMuted(false); // restore user preference after the mute check
@@ -66,7 +103,9 @@ try {
 </script></body>`;
 const server=http.createServer(async(req,res)=>{
   if(req.url==='/'){res.setHeader('Content-Type','text/html');res.end(page);return;}
-  try{res.setHeader('Content-Type','text/javascript');res.end(await readFile(join(root,req.url)));}
+  const path=new URL(req.url,'http://localhost').pathname;
+  const file=path==='/play'?'client/index.html':path.startsWith('/js/')||path.startsWith('/css/')?'client'+path:path;
+  try{res.setHeader('Content-Type',({'.html':'text/html','.css':'text/css','.js':'text/javascript'})[extname(file)]??'text/plain');res.end(await readFile(join(root,file)));}
   catch{res.writeHead(404);res.end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -107,7 +146,9 @@ try {
   }
   const outcome=evaluated.result.value;
   if(outcome?.status!=='passed')throw new Error(outcome?.text??JSON.stringify(evaluated));
-  const screenshot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
+  const metrics=await call('Page.getLayoutMetrics');
+  const screenshot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,
+    clip:{x:0,y:0,width:1280,height:Math.ceil(metrics.cssContentSize.height),scale:1}});
   await writeFile(join(scratch,'feedback.png'),Buffer.from(screenshot.data,'base64'));
   console.log('Feedback Canvas and Web Audio checks passed. Screenshot: '+join(scratch,'feedback.png'));
   console.log(outcome.text.split('Canvas, snapshot, and offline audio checks passed. ')[1]??'');

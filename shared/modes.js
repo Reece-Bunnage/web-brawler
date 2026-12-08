@@ -25,6 +25,13 @@
 // }
 
 export const MODES = {
+  survival: {
+    id: 'survival', name: 'Sword Survival',
+    description: 'Co-op prototype for 1–8 players. Survive five waves of swordsmen, flankers and armored guards. Block and parry with your katana. Fallen allies return between waves; the whole team falling ends the run.',
+    weaponSpawns: false, pickups: false, throwEnabled: false,
+    respawn: false, rounds: false, winCondition: 'survival',
+    equip: 'katana', levelTag: 'survival', survival: true, minPlayers: 1,
+  },
   classic: {
     id: 'classic', name: 'Classic',
     description: 'Last one standing wins the round. First to 5 rounds. Guns rain from the sky.',
@@ -85,7 +92,7 @@ export function getMode(id) {
 // server's MATCH_END (online), so both agree on placement.
 export function standingsForMode(fighters, modeId, winnerId) {
   const mode = getMode(modeId);
-  const list = Object.values(fighters).map((f) => ({
+  const list = Object.values(fighters).filter((f) => !f.isNpc).map((f) => ({
     id: f.id,
     name: f.name,
     color: f.color,
@@ -93,9 +100,10 @@ export function standingsForMode(fighters, modeId, winnerId) {
     kills: f.kills ?? 0,
     deaths: f.deaths ?? 0,
     ladderLevel: f.ladderLevel ?? 0,
-    winner: f.id === winnerId,
+    winner: mode.survival ? winnerId === 'players' : f.id === winnerId,
   }));
   list.sort((a, b) => {
+    if (mode.survival) return b.kills - a.kills || a.deaths - b.deaths;
     if (mode.winCondition === 'kills') return b.kills - a.kills || a.deaths - b.deaths;
     if (mode.winCondition === 'ladder') return b.ladderLevel - a.ladderLevel || a.deaths - b.deaths;
     return b.roundWins - a.roundWins;

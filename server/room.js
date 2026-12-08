@@ -2,7 +2,7 @@
 // all state is instance-scoped so multiple rooms could be constructed later.
 
 import { MSG, decode, encode, welcome, lobbyState, errorMsg } from '../shared/protocol.js';
-import { MODE_IDS } from '../shared/modes.js';
+import { MODE_IDS, getMode } from '../shared/modes.js';
 import { GameServer } from './gameServer.js';
 import { MAX_PLAYERS } from '../shared/constants.js';
 
@@ -88,8 +88,9 @@ export class Room {
     }
     if (this.game) return;
     const players = [...this.players.values()];
-    if (players.length < 2 || !players.every((p) => p.ready)) {
-      this.sendTo(player.id, errorMsg(`Need 2–${MAX_PLAYERS} players, everyone ready.`));
+    const minimum = getMode(this.modeId).minPlayers ?? 2;
+    if (players.length < minimum || !players.every((p) => p.ready)) {
+      this.sendTo(player.id, errorMsg(`Need ${minimum}–${MAX_PLAYERS} players, everyone ready.`));
       return;
     }
 
