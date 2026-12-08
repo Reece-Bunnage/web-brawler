@@ -51,6 +51,7 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
     fighters[cfg.id] = createFighter(cfg, i);
   });
   const mode = getMode(modeId);
+  if (mode.allMasters && fighterConfigs.length !== 2) throw new RangeError('Master Duel requires exactly two players');
   const state = {
     tick: 0,
     phase: 'countdown',
@@ -80,7 +81,7 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
   };
   const pool = levelPool(mode.levelTag);
   state.levelIndex = levelIndex ?? pool[Math.floor(nextRandom(state) * pool.length)];
-  if (mode.id === 'saber' && state.settings.map !== 'random') state.levelIndex = LEVELS.findIndex(l => l.id === state.settings.map);
+  if (mode.saberThrow && state.settings.map !== 'random') state.levelIndex = LEVELS.findIndex(l => l.id === state.settings.map);
   resetFightersForRound(state);
   if (mode.survival) initializeSurvival(state);
   return state;
@@ -146,7 +147,7 @@ function resetFightersForRound(state) {
   state.killFeed = [];
   state.roundHighlights = [];
   const mode = getMode(state.modeId);
-  state.arena = mode.id === 'saber' ? createArena(state) : null;
+  state.arena = mode.saberThrow ? createArena(state) : null;
   let spawnPoints = getLevel(state).spawnPoints;
   let list = Object.values(state.fighters);
   assignTeams(state, mode, list);
@@ -183,8 +184,8 @@ function assignTeams(state, mode, list) {
   state.teamRound = false;
   for (const f of list) {
     f.team = null;
-    f.isMaster = false;
-    if (mode.id === 'saber') f.maxHp = MAX_HP;
+    f.isMaster = Boolean(mode.allMasters);
+    if (mode.saberThrow) f.maxHp = f.isMaster ? MAX_HP * 2 : MAX_HP;
   }
   const ev = mode.teamEvent;
   const policy = state.settings.teams;
@@ -321,7 +322,7 @@ export function stepGame(state, inputs, dt) {
   for (const fighter of Object.values(next.fighters)) {
     const input = fighter.isNpc ? enemyInputs(next, fighter) : inputs[fighter.id] || EMPTY_INPUT;
     if (fighter.alive) {
-      if (mode.id === 'saber' || mode.survival) fighter.roundStats.survivalFrames++;
+      if (mode.saberThrow || mode.survival) fighter.roundStats.survivalFrames++;
       stepFighter(next, fighter, input, mode);
     }
     fighter.prevInput = { ...input };
@@ -524,7 +525,7 @@ function applyMovementInput(state, fighter, input, level) {
     } else if (fighter.jumpsRemaining > 0) {
       fighter.vy = JUMP_VELOCITY;
       fighter.jumpsRemaining -= 1;
-      if (state.modeId === 'saber') {
+      if (getMode(state.modeId).saberThrow) {
         // Anchor the burst at takeoff and lock spin direction even if aim changes.
         fighter.flip = { age: 0, dir: dir || Math.sign(fighter.vx) || fighter.facing,
           x: fighter.x, y: fighter.y + FIGHTER_HURTBOX.h / 2 };
@@ -808,7 +809,7 @@ function throwSaber(state, fighter) {
 // stage), then homes back to its owner through walls. Damages enemies it touches
 // once each; a blocking enemy facing it, or one mid-swing, knocks it back.
 // Returns true to keep it flying.
-function stepThrownSaber(state, p) {
+function prepareThrownSaber(state, p) {
   const owner = state.fighters[p.ownerId];
   if (!owner || !owner.alive) return false; // the saber dies with its owner
   p.age += 1;
@@ -827,33 +828,74 @@ function stepThrownSaber(state, p) {
     p.vy = (dy / dist) * SABER_RETURN_SPEED;
   }
 
-  const level = getLevel(state);
-  const substeps = Math.max(1, Math.ceil(Math.hypot(p.vx, p.vy) / 6));
-  for (let i = 0; i < substeps; i++) {
-    p.x += p.vx / substeps;
-    p.y += p.vy / substeps;
-    if (!p.returning && hitsStage(p, level)) { p.returning = true; break; }
+  return true;
+}
 
-    for (const victim of Object.values(state.fighters)) {
-      if (!victim.alive || victim.id === p.ownerId || p.hitIds.includes(victim.id)) continue;
-      if (sameTeam(state, owner, victim)) continue;
-      if (!circleOverlapsFighter(p.x, p.y, SABER_THROW_RADIUS, victim)) continue;
-      p.hitIds.push(victim.id);
-      if (blocksFrom(victim, p.x) || victim.swingFrames > 0) {
-        // Knocked back: it heads home now.
+// Advance all throws together. Check contacts before fighter hits so array
+// order cannot let one throw pass through the other in a head-on clash.
+function stepThrownSabers(state, sabers) {
+  const active = sabers.filter(p => prepareThrownSaber(state, p));
+  if (!active.length) return active;
+  const level = getLevel(state);
+  const steps = Math.ceil(Math.max(SABER_THROW_SPEED, SABER_RETURN_SPEED) / 6);
+  const stopped = new Set();
+  for (let step = 0; step < steps; step++) {
+    for (const p of active) {
+      if (stopped.has(p)) continue;
+      p.x += p.vx / steps;
+      p.y += p.vy / steps;
+      if (!p.returning && hitsStage(p, level)) {
         p.returning = true;
-        if (victim.blocking) blockSwing(state, owner, victim, p.x, p.y);
-        else state.events.push({ type: 'saberBlock', id: victim.id, attackerId: p.ownerId, x: p.x, y: p.y });
-        continue;
+        stopped.add(p);
       }
-      const norm = Math.hypot(p.vx, p.vy) || 1;
-      damageFighter(state, victim, MAX_HP / 2, p.ownerId, {
-        vx: (p.vx / norm) * WEAPONS.saber.knockback,
-        vy: (p.vy / norm) * WEAPONS.saber.knockback - 2,
-      }, 'saberThrow');
+    }
+    for (let i = 0; i < active.length; i++) {
+      const a = active[i];
+      for (let j = i + 1; j < active.length; j++) {
+        const b = active[j];
+        if (a.ownerId === b.ownerId || a.clashedWith?.includes(b.id)) continue;
+        if (Math.hypot(a.x - b.x, a.y - b.y) > 2 * SABER_THROW_RADIUS) continue;
+        // Remember this pair until caught, including when both were returning.
+        (a.clashedWith ??= []).push(b.id);
+        (b.clashedWith ??= []).push(a.id);
+        for (const blade of [a, b]) {
+          blade.returning = true;
+          stopped.add(blade);
+        }
+        state.events.push({ type: 'saberClash', weaponId: 'saber',
+          fighterIds: [a.ownerId, b.ownerId], x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+      }
+    }
+    for (const p of active) {
+      if (stopped.has(p)) continue;
+      const returning = p.returning;
+      hitWithThrownSaber(state, p);
+      if (!returning && p.returning) stopped.add(p);
     }
   }
-  return true;
+  return active;
+}
+
+function hitWithThrownSaber(state, p) {
+  const owner = state.fighters[p.ownerId];
+  for (const victim of Object.values(state.fighters)) {
+    if (!victim.alive || victim.id === p.ownerId || p.hitIds.includes(victim.id)) continue;
+    if (sameTeam(state, owner, victim)) continue;
+    if (!circleOverlapsFighter(p.x, p.y, SABER_THROW_RADIUS, victim)) continue;
+    p.hitIds.push(victim.id);
+    if (blocksFrom(victim, p.x) || victim.swingFrames > 0) {
+      // Knocked back: it heads home now.
+      p.returning = true;
+      if (victim.blocking) blockSwing(state, owner, victim, p.x, p.y);
+      else state.events.push({ type: 'saberBlock', id: victim.id, attackerId: p.ownerId, x: p.x, y: p.y });
+      return;
+    }
+    const norm = Math.hypot(p.vx, p.vy) || 1;
+    damageFighter(state, victim, MAX_HP / 2, p.ownerId, {
+      vx: (p.vx / norm) * WEAPONS.saber.knockback,
+      vy: (p.vy / norm) * WEAPONS.saber.knockback - 2,
+    }, 'saberThrow');
+  }
 }
 
 function catchSaber(state, owner) {
@@ -867,17 +909,15 @@ function catchSaber(state, owner) {
 // --- Projectiles ---------------------------------------------------------------
 
 function stepProjectiles(state) {
-  const survivors = [];
+  const sabers = state.projectiles.filter(p => p.kind === 'saber');
+  const survivors = sabers.length ? stepThrownSabers(state, sabers) : [];
   const blast = blastBounds(getLevel(state));
   for (const p of state.projectiles) {
     if (p.kind === 'thrown') {
       if (stepThrownWeapon(state, p, blast)) survivors.push(p);
       continue;
     }
-    if (p.kind === 'saber') {
-      if (stepThrownSaber(state, p)) survivors.push(p);
-      continue;
-    }
+    if (p.kind === 'saber') continue;
     const weapon = WEAPONS[p.weaponId];
     p.vy += GRAVITY * weapon.gravityFactor;
     p.life -= 1;
@@ -1315,9 +1355,9 @@ function checkRoundEnd(state) {
     if (winner) winner.roundWins += 1;
   }
   state.roundWinnerId = winner?.id ?? null;
-  if (state.modeId === 'saber') state.roundHighlights = roundHighlightsFor(state.fighters);
+  if (getMode(state.modeId).saberThrow) state.roundHighlights = roundHighlightsFor(state.fighters);
   state.phase = 'roundEnd';
-  state.roundEndTimer = (state.modeId === 'saber' ? SABER_ROUND_END_LINGER : ROUND_END_LINGER)
+  state.roundEndTimer = (getMode(state.modeId).saberThrow ? SABER_ROUND_END_LINGER : ROUND_END_LINGER)
     + (getMode(state.modeId).finalKillSlowmo ? FINAL_KILL_SLOWMO_FRAMES : 0);
   state.projectiles = [];
   state.bomb = null; // no fuse ticking under the banner
@@ -1334,7 +1374,7 @@ function beginNextRoundOrEnd(state) {
   // A team round can bring several players to the target at once: most round
   // wins takes it, then most kills, then join order.
   const champion = Object.values(state.fighters)
-    .filter((f) => f.roundWins >= (state.modeId === 'saber' ? state.settings?.roundWins ?? ROUND_WINS_TARGET : ROUND_WINS_TARGET))
+    .filter((f) => f.roundWins >= (getMode(state.modeId).saberThrow ? state.settings?.roundWins ?? ROUND_WINS_TARGET : ROUND_WINS_TARGET))
     .sort((a, b) => b.roundWins - a.roundWins || b.kills - a.kills)[0];
   if (champion) {
     state.phase = 'ended';
@@ -1354,7 +1394,7 @@ function beginNextRoundOrEnd(state) {
   // Rotate the map: a different level from this mode's pool than the one
   // just played.
   const pool = levelPool(getMode(state.modeId).levelTag);
-  if (pool.length > 1 && !(state.modeId === 'saber' && state.settings?.map !== 'random' && state.settings?.map)) {
+  if (pool.length > 1 && !(getMode(state.modeId).saberThrow && state.settings?.map !== 'random' && state.settings?.map)) {
     let next = state.levelIndex;
     while (next === state.levelIndex) {
       next = pool[Math.floor(nextRandom(state) * pool.length)];

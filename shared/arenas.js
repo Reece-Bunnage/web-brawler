@@ -1,3 +1,4 @@
+import { getMode } from './modes.js';
 // Shared arena geometry: simulation, prediction and rendering resolve the same
 // layout. Round-local state is serialized with snapshots, never kept globally.
 import { getLevel, worldSize } from './levels.js';
@@ -14,7 +15,7 @@ export function createArena(state) {
 
 export function arenaLevel(state) {
   const base = getLevel(state.levelIndex ?? 0);
-  if (state.modeId !== 'saber' || base.tag !== 'saber' || !state.arena) return base;
+  if (!getMode(state.modeId).saberThrow || base.tag !== 'saber' || !state.arena) return base;
   const { x: sx, y: sy } = ARENA_SIZES[state.arena.size];
   const rect = (r) => ({ ...r, x: r.x * sx, y: r.y * sy,
     ...(r.w == null ? {} : { w: r.w * sx }),
@@ -72,7 +73,7 @@ export function arenaLevel(state) {
 }
 
 export function stepArena(state) {
-  if (!state.arena || state.modeId !== 'saber') return;
+  if (!state.arena || !getMode(state.modeId).saberThrow) return;
   const before = arenaLevel(state);
   state.arena.frame++;
   state.arena.crystals ??= {};
@@ -110,7 +111,7 @@ export function stepArena(state) {
 }
 
 export function breakArenaCrystals(state) {
-  if (!state.arena || state.modeId !== 'saber') return;
+  if (!state.arena || !getMode(state.modeId).saberThrow) return;
   const weapon = WEAPONS.saber;
   const fresh = new Set(state.events.filter((ev) => ev.type === 'saberSwing').map((ev) => ev.id));
   if (fresh.size === 0) return;

@@ -1168,6 +1168,56 @@ test('saber block: slower walking and no swinging behind a guard', () => {
   assert.equal(s.fighters.p2.alive, true);
 });
 
+test('Master Duel always equips two opposing Masters, including after round reset', () => {
+  assert.throws(() => modeState('master', FOUR), /exactly two/);
+  let s = createInitialState([{id:'a', colorId:'blue'}, {id:'b', colorId:'green'}],
+    1, null, 'master', { teams:'always', roundWins:10 });
+  for (let i = 0; i < 3; i++) {
+    assert.equal(s.teamRound, false);
+    assert.equal(LEVELS[s.levelIndex].tag, 'saber');
+    assert.ok(s.arena);
+    for (const f of Object.values(s.fighters)) {
+      assert.ok(f.isMaster);
+      assert.equal(f.hp, 200);
+      assert.equal(f.weaponId, 'saber');
+      assert.equal(f.throwsLeft, 8);
+      f.throwsLeft = 0;
+      f.hp = 1;
+    }
+    s.phase = 'roundEnd';
+    s.roundEndTimer = 1;
+    s = run(s, 1);
+  }
+});
+
+for (const mode of ['saber', 'master']) {
+  test(mode + ': opposing throws clash once and return without damage or refunds', () => {
+    let s = run(skipCountdown(modeState(mode)), 10);
+    s.fighters.p1.x = 500;
+    s.fighters.p2.x = 700;
+    s = run(s, 1, () => ({p1: input({throw:true, aimX:1}), p2:input({throw:true, aimX:-1})}));
+    let clashes = 0;
+    for (let i = 0; i < 28; i++) {
+      s = run(s, 1);
+      for (const e of s.events.filter(e => e.type === 'saberClash')) {
+        clashes++;
+        assert.ok(Math.abs(e.x - 600) < 0.01);
+        assert.equal(s.projectiles.length, 2);
+        assert.ok(s.projectiles.every(p => p.returning));
+      }
+    }
+    assert.equal(clashes, 1);
+    assert.equal(s.projectiles.length, 0);
+    for (const f of Object.values(s.fighters)) {
+      assert.equal(f.weaponId, 'saber');
+      assert.equal(f.saberOut, false);
+      assert.equal(f.hp, f.maxHp);
+      assert.equal(f.throwsLeft, mode === 'master' ? 7 : 4);
+      assert.equal(f.roundStats.clashes, 1);
+    }
+  });
+}
+
 function throwDuel() {
   let s = saberDuel();
   s.fighters.p2.x = 640; // out of swing range, in the throw's path

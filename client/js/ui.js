@@ -140,7 +140,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
   box.appendChild(modeRow);
   box.appendChild(el('p', 'hint', getMode(modeId).description));
 
-  if (modeId === 'saber') {
+  if (getMode(modeId).saberThrow) {
     const section = el('div', 'lobby-settings');
     section.appendChild(el('h2', null, 'Saber settings'));
     const choices = [
@@ -149,6 +149,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
       ['map', 'Arena', [['random', 'Rotate arenas'], ...SABER_MAPS.map(l => [l.id, l.name])]],
     ];
     for (const [key, title, options] of choices) {
+      if (key === 'teams' && !getMode(modeId).teamEvent) continue;
       const label = el('label', 'setting-row');
       label.appendChild(el('span', null, title));
       const select = el('select', 'mode-select');
@@ -166,6 +167,8 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     box.appendChild(section);
   }
 
+  if (getMode(modeId).allMasters) box.appendChild(el('p', 'hint',
+    'Exactly two players. Both start every round as Masters, regardless of color.'));
   const picker = el('div', 'color-picker');
   picker.appendChild(el('h2', null, 'Choose your color'));
   const groups = el('div', 'color-groups');
@@ -193,7 +196,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     group.appendChild(colors);groups.appendChild(group);
   }
   picker.appendChild(groups);
-  picker.appendChild(el('p', 'hint', 'Your color sets your fighter, saber and team side. Purple fights for Light; Yellow fights for Dark.'));
+  if (!getMode(modeId).allMasters) picker.appendChild(el('p', 'hint', 'Your color sets your fighter, saber and team side. Purple fights for Light; Yellow fights for Dark.'));
   box.appendChild(picker);
   const bothSides = canFormTeams(players);
   if (modeId === 'saber' && settings.teams !== 'off') box.appendChild(el('p', 'hint',
@@ -224,7 +227,7 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     const start = el('button', 'btn btn-primary', 'Start Match');
     start.dataset.lobbyControl = 'start';
     const minimum = getMode(modeId).minPlayers ?? 2;
-    start.disabled = !(players.length >= minimum && players.every((p) => p.ready))
+    start.disabled = players.length > (getMode(modeId).maxPlayers ?? Infinity) || !(players.length >= minimum && players.every((p) => p.ready))
       || (modeId === 'saber' && settings.teams === 'always' && !bothSides);
     start.onclick = onStart;
     box.appendChild(start);

@@ -357,7 +357,7 @@ export class Renderer {
 
     // Screen space: HUD and banners are pinned to the view.
     this.drawHUD(state);
-    if (state.modeId === 'saber' || state.survival) {
+    if (getMode(state.modeId).saberThrow || state.survival) {
       this.drawPlayerMarkers(state);
       this.drawKillFeed(state);
     }
@@ -1617,7 +1617,7 @@ export class Renderer {
         ctx.font = 'bold 13px system-ui';
         ctx.fillText(`K ${f.kills ?? 0} · D ${f.deaths ?? 0}`, x + 20, y + 54);
       } else {
-        const pips = mode.ladder ? mode.ladder.length : state.modeId === 'saber' ? state.settings?.roundWins ?? ROUND_WINS_TARGET : ROUND_WINS_TARGET;
+        const pips = mode.ladder ? mode.ladder.length : getMode(state.modeId).saberThrow ? state.settings?.roundWins ?? ROUND_WINS_TARGET : ROUND_WINS_TARGET;
         const filled = mode.ladder ? f.ladderLevel ?? 0 : f.roundWins;
         for (let w = 0; w < pips; w++) {
           ctx.beginPath();

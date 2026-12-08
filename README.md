@@ -73,6 +73,14 @@ back in slow motion. On odd team rounds, one randomly chosen member of the small
 side becomes the **Master**. Both ends of their saber strike, they have 200 HP
 and eight throws, and credited kills refill all eight. The role resets next round.
 
+**Master Duel · 1v1** is available locally and online. Both players start every
+round with a double-bladed saber, 200 HP and eight throws. Color has no effect
+on teams in this mode. Hosts can choose an arena and a first-to-five or
+first-to-ten match.
+
+In both saber modes, two thrown sabers that collide spark and return to their
+owners. Each throw still costs one charge.
+
 Sabers can also **block**: hold right-click (online) and any swing, punch or
 thrown saber coming from the side you face is stopped, without knockback. Blocking in the first 200 ms of guard
 staggers the attacker for 0.4 seconds. Hits from behind still land, you move slower behind

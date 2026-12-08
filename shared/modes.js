@@ -82,6 +82,13 @@ export const MODES = {
   },
 };
 
+MODES.master = {
+  ...MODES.saber,
+  id: 'master', name: 'Master Duel · 1v1',
+  description: 'Two Masters face off with double-bladed sabers, 200 HP and eight throws each. Clash thrown blades to send both back.',
+  minPlayers: 2, maxPlayers: 2, allMasters: true, teamEvent: null,
+};
+
 export const MODE_IDS = Object.keys(MODES);
 
 export function getMode(id) {

@@ -67,7 +67,7 @@ export class Room {
         }
         break;
       case MSG.SET_SETTINGS:
-        if (player.id === this.hostId && !this.game && this.modeId === 'saber') {
+        if (player.id === this.hostId && !this.game && getMode(this.modeId).saberThrow) {
           const settings = normalizeSettings({ ...this.settings, ...msg.settings });
           if (JSON.stringify(settings) === JSON.stringify(this.settings)) break;
           this.settings = settings;
@@ -130,8 +130,13 @@ export class Room {
     if (this.game) return;
     const players = [...this.players.values()];
     const minimum = getMode(this.modeId).minPlayers ?? 2;
+    const maximum = getMode(this.modeId).maxPlayers ?? MAX_PLAYERS;
+    if (players.length > maximum) {
+      this.sendTo(player.id, errorMsg('Master Duel requires exactly two players.'));
+      return;
+    }
     if (players.length < minimum || !players.every((p) => p.ready)) {
-      this.sendTo(player.id, errorMsg(`Need ${minimum}–${MAX_PLAYERS} players, everyone ready.`));
+      this.sendTo(player.id, errorMsg(`Need ${minimum}–${maximum} players, everyone ready.`));
       return;
     }
 
