@@ -60,6 +60,8 @@ for (const { id, count } of cases) {
       assert.equal(LEVELS[snap.levelIndex].id, id);
       assert.ok(snaps.filter((s) => s.phase === 'countdown').every((s) => s.arena.frame === 0));
       assert.ok(snap.arena.crystals && snap.arena.bridges, 'round-local terrain state reaches clients');
+      assert.ok(Array.isArray(snap.killFeed), 'authoritative kill feed reaches clients');
+      assert.ok(Array.isArray(snap.roundHighlights), 'authoritative highlights reach clients');
       const resolved = arenaLevel(snap);
       assert.ok(resolved.width > 0 && resolved.height > 0);
     }

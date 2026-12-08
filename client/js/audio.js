@@ -42,7 +42,15 @@ export class AudioManager {
       this.ctx = new Ctx();
       this.master = this.ctx.createGain();
       this.master.gain.value = this.muted ? 0 : this.volume;
-      this.master.connect(this.ctx.destination);
+      // Eight simultaneous swings can stack sharply: a limiter preserves the
+      // identity of each cue without letting crowded exchanges clip.
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -12;
+      limiter.knee.value = 12;
+      limiter.ratio.value = 8;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.12;
+      this.master.connect(limiter).connect(this.ctx.destination);
       this.noiseBuffer = this._makeNoise();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -74,7 +82,7 @@ export class AudioManager {
     switch (ev.type) {
       case 'shot': this._shot(ev); break;
       case 'punch': this._punch(); break;
-      case 'hit': this._hit(); break;
+      case 'hit': ev.cause === 'saber' || ev.cause === 'saberThrow' ? this._saberHit() : this._hit(); break;
       case 'explosion': this._explosion(ev); break;
       case 'death': this._death(); break;
       case 'jump': this._jump(ev); break;
@@ -89,9 +97,10 @@ export class AudioManager {
       case 'saberSwing': this._saberSwing(); break;
       case 'saberClash': this._saberClash(); break;
       case 'crystalBreak': this._saberClash(); break;
-      case 'saberBlock': this._saberClash(); break;
-      case 'saberThrow': this._saberSwing(); break;
-      case 'saberCatch': this._pickup(); break;
+      case 'saberBlock': ev.parry ? this._saberParry() : this._saberBlock(); break;
+      case 'guardBreak': this._guardBreak(); break;
+      case 'saberThrow': this._saberThrow(); break;
+      case 'saberCatch': this._saberCatch(); break;
       case 'roundStart': this._go(); break;
       case 'roundEnd': this._roundEnd(); break;
       case 'matchEnd': this._matchEnd(); break;
@@ -204,10 +213,49 @@ export class AudioManager {
   }
 
   _saberClash() {
+    if (!this._throttle('clash', 0.06)) return;
     // Electric crack: bright zap, sizzle, and a low body thump.
     this._tone({ freq: 1400, freqEnd: 200, type: 'sawtooth', decay: 0.22, gain: 0.32 });
     this._noise({ duration: 0.18, type: 'highpass', freq: 2800, gain: 0.3 });
     this._tone({ freq: 95, freqEnd: 50, type: 'sine', decay: 0.25, gain: 0.3 });
+  }
+
+  _saberBlock() {
+    if (!this._throttle('block', 0.045)) return;
+    this._tone({ freq: 680, freqEnd: 360, type: 'triangle', decay: 0.07, gain: 0.22 });
+    this._noise({ duration: 0.045, type: 'bandpass', freq: 1800, q: 3, gain: 0.15 });
+  }
+
+  _saberParry() {
+    if (!this._throttle('parry', 0.07)) return;
+    this._tone({ freq: 1047, type: 'sine', decay: 0.14, gain: 0.3 });
+    this._tone({ freq: 1568, type: 'triangle', decay: 0.19, gain: 0.22, t: 0.045 });
+    this._noise({ duration: 0.055, type: 'highpass', freq: 4000, gain: 0.12 });
+  }
+
+  _guardBreak() {
+    if (!this._throttle('guardBreak', 0.08)) return;
+    this._tone({ freq: 200, freqEnd: 48, type: 'sawtooth', decay: 0.28, gain: 0.28 });
+    this._noise({ duration: 0.16, type: 'lowpass', freq: 1000, freqEnd: 200, gain: 0.23 });
+    this._tone({ freq: 85, type: 'square', decay: 0.09, gain: 0.14, t: 0.16 });
+  }
+
+  _saberHit() {
+    if (!this._throttle('saberHit', 0.035)) return;
+    this._noise({ duration: 0.1, type: 'bandpass', freq: 2400, freqEnd: 500, gain: 0.25 });
+    this._tone({ freq: 180, freqEnd: 55, type: 'triangle', decay: 0.15, gain: 0.3 });
+  }
+
+  _saberThrow() {
+    if (!this._throttle('saberThrow', 0.05)) return;
+    this._noise({ duration: 0.22, type: 'bandpass', freq: 450, freqEnd: 1900, q: 3, gain: 0.22 });
+    this._tone({ freq: 130, freqEnd: 310, type: 'sawtooth', decay: 0.2, gain: 0.09 });
+  }
+
+  _saberCatch() {
+    if (!this._throttle('saberCatch', 0.05)) return;
+    this._tone({ freq: 880, freqEnd: 440, type: 'sine', decay: 0.08, gain: 0.2 });
+    this._tone({ freq: 220, type: 'triangle', decay: 0.06, gain: 0.12 });
   }
 
   _go() {

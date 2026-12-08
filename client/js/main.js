@@ -84,6 +84,7 @@ function showLocalModeSelect() {
 }
 
 function startLocalMatch(modeId) {
+  renderer.playerLabels = { p1: 'P1', p2: 'P2' };
   uiMode = 'match';
   ui.clearUI();
   inputManager.reset();
@@ -159,6 +160,7 @@ function renderLobby() {
 }
 
 function startOnlineMatch() {
+  renderer.playerLabels = { [net.yourId]: 'YOU' };
   uiMode = 'match';
   ui.clearUI();
   inputManager.reset();

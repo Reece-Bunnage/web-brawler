@@ -6,6 +6,7 @@ import { createInitialState, stepGame, EMPTY_INPUT } from '../shared/simulation.
 import { TICK_RATE, SNAPSHOT_RATE, DT } from '../shared/constants.js';
 import { matchStart, snapshot, matchEnd } from '../shared/protocol.js';
 import { standingsForMode } from '../shared/modes.js';
+import { recordSaberElimination } from '../shared/feedback.js';
 
 const TICK_MS = 1000 / TICK_RATE;
 const TICKS_PER_SNAPSHOT = TICK_RATE / SNAPSHOT_RATE;
@@ -117,6 +118,7 @@ export class GameServer {
     // Leaving forfeits: the fighter is removed from this and future rounds.
     const fighter = this.state.fighters[playerId];
     if (fighter) {
+      recordSaberElimination(this.state, { id: playerId, cause: 'disconnect' });
       this.pendingEvents.push({ type: 'death', id: playerId, x: fighter.x, y: fighter.y });
       delete this.state.fighters[playerId];
     }
@@ -198,6 +200,8 @@ export class GameServer {
       roundNumber: this.state.roundNumber,
       levelIndex: this.state.levelIndex,
       arena: this.state.arena,
+      killFeed: this.state.killFeed,
+      roundHighlights: this.state.roundHighlights,
       roundWinnerId: this.state.roundWinnerId,
       roundWinnerTeam: this.state.roundWinnerTeam,
       teamRound: this.state.teamRound,

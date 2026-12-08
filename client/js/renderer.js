@@ -7,6 +7,7 @@ import {
   FLIP_FRAMES, SABER_THROW_LIMIT, STAGE, FIGHTER_HURTBOX, GUN_MOUNT_Y, MAX_HP,
   ROUND_WINS_TARGET, TICK_RATE, FINAL_KILL_SLOWMO_FRAMES,
   BRIDGE_LOAD_FRAMES, BRIDGE_REBUILD_FRAMES,
+  BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, KILL_FEED_FRAMES,
 } from '/shared/constants.js';
 import { WEAPONS } from '/shared/weapons.js';
 import { worldSize } from '/shared/levels.js';
@@ -44,8 +45,8 @@ const SLOWMO_ZOOM = 1.9;      // camera zoom on the kill
 
 // Team Duel blade colors: Light side alternates blue and green, Dark is red.
 const TEAM_COLORS = {
-  light: { label: 'LIGHT SIDE', color: '#5cc8ff', blades: ['#4da6ff', '#6dff6a'] },
-  dark: { label: 'DARK SIDE', color: '#ff4040', blades: ['#ff2e2e'] },
+  light: { label: 'LIGHT SIDE', symbol: '▲', color: '#5cc8ff', blades: ['#4da6ff', '#6dff6a'] },
+  dark: { label: 'DARK SIDE', symbol: '◆', color: '#ff4040', blades: ['#ff2e2e'] },
 };
 
 // Smash-style camera: frames all living fighters, zooming between "whole
@@ -152,6 +153,7 @@ export class Renderer {
     this._lastDeath = null;        // { x, y, at } of the most recent death event
     this._bladeColors = new Map(); // fighterId → blade color in a team round
     this._fighterColors = new Map(); // fighterId → body color (thrown sabers)
+    this.playerLabels = {}; // online: YOU; shared local screen: P1/P2
     this.timeScale = 1;            // < 1 while ragdolls/effects run in slow motion
   }
 
@@ -260,6 +262,7 @@ export class Renderer {
         this.effects.push({ type: 'slash', x: ev.x, y: ev.y, aimX: ev.aimX, aimY: ev.aimY, age: 0, life: 8 });
         break;
       case 'saberClash':
+        this.effects.push({ type: 'combatCue', text: 'CLASH', color: '#e7d5ff', x: ev.x, y: ev.y - 30, age: 0, life: 32 });
         this.effects.push({ type: 'clash', x: ev.x, y: ev.y, age: 0, life: 12 });
         this.addShake(10);
         this.triggerHitStop(3);
@@ -269,9 +272,15 @@ export class Renderer {
         this.addShake(4);
         break;
       case 'saberBlock':
-        this.effects.push({ type: 'clash', x: ev.x, y: ev.y, age: 0, life: 10 });
-        this.addShake(6);
+        this.effects.push({ type: 'combatCue', text: ev.parry ? 'PERFECT PARRY' : 'BLOCK',
+          color: ev.parry ? '#ffe890' : '#8fe9ff', x: ev.x, y: ev.y - 30, age: 0, life: ev.parry ? 45 : 24 });
+        this.effects.push({ type: 'clash', x: ev.x, y: ev.y, age: 0, life: ev.parry ? 16 : 7 });
+        this.addShake(ev.parry ? 6 : 2);
         if (ev.parry) this.triggerHitStop(2);
+        break;
+      case 'guardBreak':
+        this.effects.push({ type: 'combatCue', text: 'GUARD EMPTY', color: '#ff8b7d', x: ev.x, y: ev.y - 52, age: 0, life: 42 });
+        this.effects.push({ type: 'clash', x: ev.x, y: ev.y - 12, age: 0, life: 16 });
         break;
     }
   }
@@ -333,6 +342,10 @@ export class Renderer {
 
     // Screen space: HUD and banners are pinned to the view.
     this.drawHUD(state);
+    if (state.modeId === 'saber') {
+      this.drawPlayerMarkers(state);
+      this.drawKillFeed(state);
+    }
     if (level.arenaNotice && state.phase === 'playing') {
       ctx.save();
       ctx.textAlign = 'center';
@@ -903,6 +916,13 @@ export class Renderer {
         ctx.fillStyle = i < f.throwsLeft ? '#91eeff' : '#344052';
         ctx.fillRect(f.x - 19 + i * 8, top - 10, 6, 3);
       }
+      const ready = !f.saberOut && !f.blockCooldown && !f.blockNeedsRelease;
+      const ratio = f.blocking ? 1 - (f.blockFrames ?? 0) / BLOCK_MAX_FRAMES
+        : f.saberOut ? 0 : ready ? 1 : 1 - f.blockCooldown / BLOCK_BREAK_COOLDOWN;
+      ctx.fillStyle = '#24313e';
+      ctx.fillRect(f.x - 22, top - 4, 44, 4);
+      ctx.fillStyle = !ready ? '#ff8b7d' : ratio < 0.25 ? '#ffcc71' : '#8fe9ff';
+      ctx.fillRect(f.x - 22, top - 4, 44 * Math.max(0, Math.min(1, ratio)), 4);
     }
     if (f.staggerFrames > 0) {
       ctx.save();
@@ -1250,6 +1270,19 @@ export class Renderer {
     for (const e of this.effects) {
       const t = e.age / e.life;
       switch (e.type) {
+        case 'combatCue': {
+          ctx.save();
+          ctx.globalAlpha = 1 - t;
+          ctx.font = 'bold 15px system-ui';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#10131f';
+          ctx.strokeText(e.text, e.x, e.y - 20 * t);
+          ctx.fillStyle = e.color;
+          ctx.fillText(e.text, e.x, e.y - 20 * t);
+          ctx.restore();
+          break;
+        }
         case 'muzzle': {
           const r = (e.big ? 11 : 6) * (1 - t) + 2;
           ctx.fillStyle = `rgba(255, 220, 120, ${1 - t})`;
@@ -1412,7 +1445,9 @@ export class Renderer {
 
       ctx.fillStyle = f.color;
       ctx.font = compact ? 'bold 12px system-ui' : 'bold 14px system-ui';
-      const label = f.name + (f.weaponId ? ` · ${WEAPONS[f.weaponId].name}` : '');
+      const marker = this.playerLabels[f.id];
+      const label = (marker ? `${marker} · ` : '') + (side ? `${side.symbol} ` : '') + f.name
+        + (f.weaponId ? ` · ${WEAPONS[f.weaponId].name}` : '');
       ctx.fillText(fitText(ctx, label, slotW - 36), x + 20, y + 21);
 
       // HP bar — or the respawn countdown while waiting to come back.
@@ -1542,6 +1577,77 @@ export class Renderer {
     ctx.textAlign = 'left';
   }
 
+  drawPlayerMarkers(state) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.textAlign = 'center';
+    for (const f of Object.values(state.fighters)) {
+      if (!f.alive) continue;
+      const own = this.playerLabels[f.id];
+      const side = state.teamRound ? TEAM_COLORS[f.team] : null;
+      if (!own && !side) continue;
+      const text = own ? own + (side ? ` · ${side.symbol} ${f.team.toUpperCase()}` : '') : side.symbol;
+      ctx.font = own ? 'bold 14px system-ui' : 'bold 16px system-ui';
+      const width = ctx.measureText(text).width + 16;
+      const point = this.camera.worldToScreen(f.x, f.y - FIGHTER_HURTBOX.h / 2 - 58);
+      const x = Math.max(width / 2 + 4, Math.min(STAGE.width - width / 2 - 4, point.x));
+      const y = Math.max(24, Math.min(STAGE.height - 100, point.y));
+      ctx.fillStyle = '#111725';
+      ctx.strokeStyle = own ? '#ffffff' : side.color;
+      ctx.lineWidth = own ? 2 : 1;
+      ctx.beginPath();ctx.roundRect(x - width / 2, y - 18, width, 24, 6);ctx.fill();ctx.stroke();
+      ctx.fillStyle = side?.color ?? '#ffffff';
+      ctx.fillText(text, x, y);
+      ctx.beginPath();ctx.moveTo(x - 4, y + 9);ctx.lineTo(x + 4, y + 9);ctx.lineTo(x, y + 15);ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  drawKillFeed(state) {
+    const { ctx } = this;
+    const causes = { saber: 'SLASH', saberThrow: 'SABER THROW', lava: 'LAVA', saw: 'GRINDER',
+      fall: 'FELL', disconnect: 'LEFT', combat: 'ELIMINATED' };
+    const entries = (state.killFeed ?? []).filter((entry) => state.tick - entry.tick < KILL_FEED_FRAMES);
+    ctx.save();
+    ctx.font = 'bold 14px system-ui';
+    ctx.textAlign = 'left';
+    for (const [i, entry] of entries.entries()) {
+      const y = 18 + i * 29;
+      const age = state.tick - entry.tick;
+      ctx.globalAlpha = Math.min(1, (KILL_FEED_FRAMES - age) / TICK_RATE);
+      ctx.fillStyle = 'rgba(10,15,25,0.85)';
+      ctx.fillRect(14, y, 360, 25);
+      const mine = Object.hasOwn(this.playerLabels, entry.killerId) || Object.hasOwn(this.playerLabels, entry.victimId);
+      ctx.fillStyle = mine ? '#fff0ad' : '#ecf0fa';
+      const names = entry.killerName ? `${entry.killerName} → ${entry.victimName}` : entry.victimName;
+      ctx.fillText(fitText(ctx, `${names} · ${causes[entry.cause] ?? 'ELIMINATED'}`, 340), 24, y + 18);
+    }
+    ctx.restore();
+  }
+
+  drawRoundHighlights(state, y) {
+    const awards = state.roundHighlights ?? [];
+    if (!awards.length) return;
+    const { ctx } = this;
+    const width = 280, gap = 12;
+    const start = (STAGE.width - awards.length * (width + gap) + gap) / 2;
+    ctx.save();
+    ctx.textAlign = 'center';
+    awards.forEach((award, i) => {
+      const x = start + i * (width + gap);
+      ctx.fillStyle = 'rgba(12,16,28,0.92)';
+      ctx.beginPath();ctx.roundRect(x, y, width, 86, 9);ctx.fill();
+      ctx.fillStyle = '#91e9ff';ctx.font = 'bold 15px system-ui';
+      ctx.fillText(award.label.toUpperCase(), x + width / 2, y + 23);
+      ctx.fillStyle = '#ffffff';ctx.font = 'bold 18px system-ui';
+      const names = award.names.slice(0, 2).join(' & ') + (award.names.length > 2 ? ` +${award.names.length - 2}` : '');
+      ctx.fillText(fitText(ctx, names, width - 24), x + width / 2, y + 48);
+      ctx.fillStyle = '#ffe6a0';ctx.font = '16px system-ui';
+      ctx.fillText(`${award.value}${award.unit}`, x + width / 2, y + 71);
+    });
+    ctx.restore();
+  }
+
   drawRoundBanner(state) {
     const { ctx } = this;
     const winner = state.roundWinnerId ? state.fighters[state.roundWinnerId] : null;
@@ -1554,6 +1660,7 @@ export class Renderer {
     const text = side ? `The ${side.label.toLowerCase().replace(/^\w/, (c) => c.toUpperCase())} wins the round!`
       : winner ? `${winner.name} takes the round!` : 'DRAW!';
     ctx.fillText(text, STAGE.width / 2, STAGE.height / 2);
+    this.drawRoundHighlights(state, STAGE.height / 2 + 58);
     ctx.textAlign = 'left';
   }
 
@@ -1566,6 +1673,7 @@ export class Renderer {
     ctx.font = 'bold 72px system-ui';
     ctx.textAlign = 'center';
     ctx.fillText(winner ? `${winner.name} WINS THE MATCH!` : 'DRAW!', STAGE.width / 2, STAGE.height / 2 - 40);
+    this.drawRoundHighlights(state, STAGE.height / 2 + 30);
     ctx.textAlign = 'left';
   }
 
@@ -1623,6 +1731,8 @@ export function interpolateSnapshots(a, b, t) {
     roundNumber: b.roundNumber,
     levelIndex: b.levelIndex,
     arena: b.arena,
+    killFeed: b.killFeed,
+    roundHighlights: b.roundHighlights,
     roundWinnerId: b.roundWinnerId,
     roundWinnerTeam: b.roundWinnerTeam,
     teamRound: b.teamRound,

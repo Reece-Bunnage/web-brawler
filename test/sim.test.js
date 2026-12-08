@@ -19,6 +19,7 @@ import { BRIDGE_LOAD_FRAMES, BRIDGE_REBUILD_FRAMES, ELEVATOR_PERIOD } from '../s
 import { ARENA_MOTION_PERIOD, LAVA_CYCLE, PAD_BOOST_FACTOR, CRYSTAL_REBUILD_FRAMES } from '../shared/constants.js';
 import { GameServer, INPUT_STALE_MS } from '../server/gameServer.js';
 import { MODES } from '../shared/modes.js';
+import { roundHighlightsFor } from '../shared/feedback.js';
 
 // Geometry-dependent tests run on the Classic layout (level 0).
 const FLOOR = LEVELS[0].solids[0];
@@ -1496,6 +1497,96 @@ test('all dynamic saber maps replay deterministically without mutating input sta
     assert.deepEqual(a, b, level.id);
     assert.deepEqual(start, untouched, `${level.id} input stays immutable`);
   }
+});
+
+test('saber feedback: slash attribution, highlights and round resets are authoritative', () => {
+  let s = saberDuel();
+  s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }) }));
+  assert.equal(s.killFeed.length, 1);
+  assert.equal(s.killFeed[0].killerId, 'p1');
+  assert.equal(s.killFeed[0].victimId, 'p2');
+  assert.equal(s.killFeed[0].cause, 'saber');
+  assert.equal(s.fighters.p1.roundStats.kills, 1);
+  assert.equal(s.roundHighlights[0].label, 'Most eliminations');
+  assert.deepEqual(s.roundHighlights[0].playerIds, ['p1']);
+  assert.ok(s.events.some((ev) => ev.type === 'hit' && ev.cause === 'saber'));
+  const kills = s.fighters.p1.kills;
+  s = run(s, s.roundEndTimer);
+  assert.equal(s.phase, 'countdown');
+  assert.deepEqual(s.killFeed, []);
+  assert.deepEqual(s.roundHighlights, []);
+  assert.equal(s.fighters.p1.roundStats.kills, 0);
+  assert.equal(s.fighters.p1.kills, kills, 'match totals survive round resets');
+});
+
+test('saber feedback: normal blocks and perfect parries are counted separately', () => {
+  for (const [frames, parry] of [[1, true], [13, false]]) {
+    let s = run(saberDuel(), frames, () => ({ p2: guardLeft() }));
+    s = run(s, 1, () => ({ p1: input({ shoot: true, aimX: 1 }), p2: guardLeft() }));
+    const ev = s.events.find((e) => e.type === 'saberBlock');
+    assert.equal(ev.parry, parry);
+    assert.equal(s.fighters.p2.roundStats.blocks, 1);
+    assert.equal(s.fighters.p2.roundStats.parries, parry ? 1 : 0);
+    assert.deepEqual(s.killFeed, []);
+  }
+});
+
+test('saber feedback: a clash credits both fighters and guard exhaustion emits once', () => {
+  let s = run(saberDuel(), 1, () => ({
+    p1: input({ shoot: true, aimX: 1 }), p2: input({ shoot: true, aimX: -1 }),
+  }));
+  assert.equal(s.fighters.p1.roundStats.clashes, 1);
+  assert.equal(s.fighters.p2.roundStats.clashes, 1);
+  assert.deepEqual(s.events.find((e) => e.type === 'saberClash').fighterIds, ['p1', 'p2']);
+  s = saberDuel();
+  let breaks = 0;
+  s = run(s, BLOCK_MAX_FRAMES + BLOCK_BREAK_COOLDOWN + 10, (_, state) => {
+    breaks += state.events.filter((ev) => ev.type === 'guardBreak').length;
+    return { p2: guardLeft() };
+  });
+  assert.equal(breaks, 1);
+  assert.equal(s.fighters.p2.alive, true, 'feedback does not change guard rules');
+});
+
+test('saber feedback: environmental deaths do not award kills and feed stays bounded', () => {
+  let s = skipCountdown(modeState('saber', Array.from({ length: 8 }, (_, i) => `p${i}`)));
+  s.teamRound = false;
+  for (let i = 0; i < 6; i++) s.fighters[`p${i}`].y = 5000;
+  s = run(s, 1);
+  assert.equal(s.killFeed.length, 4);
+  assert.ok(s.killFeed.every((ev) => ev.killerId === null && ev.cause === 'fall'));
+  assert.ok(Object.values(s.fighters).every((f) => f.roundStats.kills === 0));
+  const lavaIndex = LEVELS.findIndex((l) => l.id === 'refinery');
+  s = skipCountdown(modeState('saber', ['p1', 'p2'], 1, lavaIndex));
+  const lava = arenaLevel(s).hazards[0];
+  Object.assign(s.fighters.p1, { x: lava.x + 50, y: lava.y + 20 });
+  s = run(s, 1);
+  assert.equal(s.killFeed[0].cause, 'lava');
+});
+
+test('saber feedback: tied highlights include everyone and empty awards are omitted', () => {
+  const s = saberDuel();
+  assert.deepEqual(roundHighlightsFor(s.fighters), []);
+  for (const f of Object.values(s.fighters)) f.roundStats.parries = 2;
+  const awards = roundHighlightsFor(s.fighters);
+  assert.equal(awards.length, 1);
+  assert.deepEqual(awards[0].playerIds, ['p1', 'p2']);
+  assert.equal(awards[0].value, 2);
+});
+
+test('saber feedback: snapshots retain the feed and awards after events are drained', () => {
+  const room = { sendTo() {}, broadcast(msg) { this.last = msg; } };
+  const game = new GameServer(room, [{ id: 'p1' }, { id: 'p2' }], 'saber');
+  game.state = run(saberDuel(), 1, () => ({ p1: input({ shoot: true, aimX: 1 }) }));
+  game.broadcastSnapshot();
+  const first = structuredClone(room.last);
+  game.broadcastSnapshot();
+  assert.deepEqual(room.last.killFeed, first.killFeed);
+  assert.deepEqual(room.last.roundHighlights, first.roundHighlights);
+  assert.ok(room.last.roundHighlights.length > 0);
+  game.removePlayer('p2');
+  assert.equal(game.state.killFeed.at(-1).cause, 'disconnect');
+  assert.equal(game.state.fighters.p1.roundStats.kills, 1, 'disconnect adds no kill');
 });
 
 // --- Runner -----------------------------------------------------------------

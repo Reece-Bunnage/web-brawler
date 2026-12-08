@@ -16,6 +16,7 @@ import {
   THROW_SPEED, THROW_DAMAGE, THROW_KNOCKBACK, THROW_LIFE,
   WEAPON_SPAWN_INTERVAL, WEAPON_SPAWN_MAX, WEAPON_DROP_FALL_SPEED, PICKUP_RADIUS,
   ROUND_WINS_TARGET, COUNTDOWN_FRAMES, ROUND_END_LINGER, ENDED_LINGER_FRAMES,
+  SABER_ROUND_END_LINGER,
   RESPAWN_DELAY_FRAMES, SPAWN_INVULN_FRAMES, FINAL_KILL_SLOWMO_FRAMES,
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, BLOCK_RELEASE_COOLDOWN, BLOCK_MOVE_FACTOR,
   BLOCK_STAGGER_FRAMES, PARRY_WINDOW, SABER_THROW_LIMIT,
@@ -26,6 +27,7 @@ import { WEAPONS, WEAPON_IDS } from './weapons.js';
 import { blastBounds, levelPool } from './levels.js';
 import { getMode } from './modes.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
+import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
@@ -68,6 +70,8 @@ export function createInitialState(fighterConfigs, seed = 1, levelIndex = null, 
     drops: [],        // guns on/over the map: {id, weaponId, x, y, landed}
     projectiles: [],  // {id, ownerId, weaponId, x, y, vx, vy, life}
     events: [],
+    killFeed: [],
+    roundHighlights: [],
   };
   const pool = levelPool(mode.levelTag);
   state.levelIndex = levelIndex ?? pool[Math.floor(nextRandom(state) * pool.length)];
@@ -127,6 +131,8 @@ function createFighter(cfg, index) {
 }
 
 function resetFightersForRound(state) {
+  state.killFeed = [];
+  state.roundHighlights = [];
   const mode = getMode(state.modeId);
   state.arena = mode.id === 'saber' ? createArena(state) : null;
   let spawnPoints = getLevel(state).spawnPoints;
@@ -181,6 +187,7 @@ function sameTeam(state, a, b) {
 // Shared between round resets and mid-round respawns so the two can't drift.
 // Does NOT touch position, facing, or match-long stats (roundWins, kills…).
 function resetFighterCombatState(f) {
+  f.roundStats = emptyRoundStats();
   f.vx = 0;
   f.vy = 0;
   f.hp = MAX_HP;
@@ -275,6 +282,7 @@ export function stepGame(state, inputs, dt) {
   for (const fighter of Object.values(next.fighters)) {
     const input = inputs[fighter.id] || EMPTY_INPUT;
     if (fighter.alive) {
+      if (mode.id === 'saber') fighter.roundStats.survivalFrames++;
       stepFighter(next, fighter, input, mode);
     }
     fighter.prevInput = { ...input };
@@ -286,6 +294,7 @@ export function stepGame(state, inputs, dt) {
   if (mode.pickups) checkPickups(next);
   stepHazards(next);
   checkBlastZones(next);
+  recordSaberFeedback(next);
   if (mode.bomb) stepBomb(next, mode);
   if (mode.rounds) checkRoundEnd(next);
   // A gun-game final kill can end the match mid-tick; don't tick the clock then.
@@ -343,7 +352,7 @@ function stepFighter(state, fighter, input, mode) {
   }
   updateAim(fighter, input);
   const weapon = fighter.weaponId ? WEAPONS[fighter.weaponId] : null;
-  updateBlock(fighter, input, weapon);
+  updateBlock(state, fighter, input, weapon);
 
   if (fighter.flinchFrames === 0) {
     applyMovementInput(state, fighter, input, getLevel(state));
@@ -371,7 +380,7 @@ function stepFighter(state, fighter, input, mode) {
 // Saber block: held with a saber out, for at most BLOCK_MAX_FRAMES. A block
 // that runs out "breaks": it recharges, and won't restart until the input is
 // released. Letting go early costs a short gap, so taps can't chain forever.
-function updateBlock(fighter, input, weapon) {
+function updateBlock(state, fighter, input, weapon) {
   if (fighter.blockCooldown > 0) fighter.blockCooldown -= 1;
   if (!input.block) fighter.blockNeedsRelease = false;
   const canBlock = Boolean(weapon?.melee) && fighter.flinchFrames === 0
@@ -384,6 +393,7 @@ function updateBlock(fighter, input, weapon) {
       fighter.blockFrames = 0;
       fighter.blockCooldown = BLOCK_BREAK_COOLDOWN;
       fighter.blockNeedsRelease = true;
+      state.events.push({ type: 'guardBreak', id: fighter.id, x: fighter.x, y: fighter.y });
     }
     return;
   }
@@ -582,7 +592,7 @@ function stepSaberHits(state) {
       damageFighter(state, victim, weapon.damage, attacker.id, {
         vx: attacker.aimX * weapon.knockback,
         vy: attacker.aimY * weapon.knockback - 2,
-      });
+      }, 'saber');
     }
   }
 }
@@ -615,6 +625,7 @@ function clashSabers(state, a, b, weapon) {
   b.fireCooldown = weapon.fireCooldown;
   state.events.push({
     type: 'saberClash',
+    fighterIds: [a.id, b.id],
     x: (a.x + b.x) / 2,
     y: (a.y + b.y) / 2 + GUN_MOUNT_Y,
   });
@@ -787,7 +798,7 @@ function stepThrownSaber(state, p) {
       damageFighter(state, victim, MAX_HP / 2, p.ownerId, {
         vx: (p.vx / norm) * WEAPONS.saber.knockback,
         vy: (p.vy / norm) * WEAPONS.saber.knockback - 2,
-      });
+      }, 'saberThrow');
     }
   }
   return true;
@@ -929,7 +940,7 @@ function dropThrownWeapon(state, p) {
   state.events.push({ type: 'weaponLand', weaponId: p.weaponId, x: p.x, y: p.y });
 }
 
-function damageFighter(state, victim, damage, attackerId, impulse) {
+function damageFighter(state, victim, damage, attackerId, impulse, cause = 'combat') {
   if (victim.invulnFrames > 0) return; // spawn protection
   if (attackerId && sameTeam(state, state.fighters[attackerId], victim)) return; // no friendly fire
   const attacker = attackerId ? state.fighters[attackerId] : null;
@@ -945,10 +956,10 @@ function damageFighter(state, victim, damage, attackerId, impulse) {
   victim.dashFrames = 0;   // getting hit interrupts a dash
   victim.chargeFrames = 0; // ...and interrupts a charging shot
   state.events.push({
-    type: 'hit', victimId: victim.id, attackerId, damage,
+    type: 'hit', victimId: victim.id, attackerId, damage, cause,
     x: victim.x, y: victim.y,
   });
-  if (victim.hp <= 0) killFighter(state, victim, attackerId);
+  if (victim.hp <= 0) killFighter(state, victim, attackerId, cause);
   // Hot potato: landing a hit as the carrier hands the bomb over (punch pass).
   // After the kill check — a corpse can't take the bomb.
   if (state.bomb && state.bomb.carrierId === attackerId
@@ -957,7 +968,7 @@ function damageFighter(state, victim, damage, attackerId, impulse) {
   }
 }
 
-function killFighter(state, victim, attackerId = null) {
+function killFighter(state, victim, attackerId = null, cause = 'combat') {
   const mode = getMode(state.modeId);
   victim.hp = 0;
   victim.alive = false;
@@ -967,7 +978,7 @@ function killFighter(state, victim, attackerId = null) {
   if (mode.respawn) victim.respawnTimer = RESPAWN_DELAY_FRAMES;
   // Carry the death impulse + color on the event so the client can ragdoll the corpse.
   state.events.push({
-    type: 'death', id: victim.id, attackerId, color: victim.color,
+    type: 'death', id: victim.id, attackerId, color: victim.color, cause,
     x: victim.x, y: victim.y, vx: victim.vx, vy: victim.vy,
   });
 
@@ -1190,7 +1201,7 @@ function stepHazards(state) {
     if (!fighter.alive) continue;
     // Lava ignores the hit cooldown: touching it is always fatal.
     if (hazards.some((h) => h.type === 'lava' && rectOverlapsFighter(h, fighter))) {
-      killFighter(state, fighter);
+      killFighter(state, fighter, null, 'lava');
       continue;
     }
     if (fighter.hazardCooldown > 0) { fighter.hazardCooldown -= 1; continue; }
@@ -1203,7 +1214,7 @@ function stepHazards(state) {
       damageFighter(state, fighter, SAW_DAMAGE, null, {
         vx: (dx / dist) * SAW_KNOCKBACK,
         vy: (dy / dist) * SAW_KNOCKBACK - 2, // slight upward pop
-      });
+      }, 'saw');
       fighter.hazardCooldown = HAZARD_HIT_COOLDOWN;
       break;
     }
@@ -1225,7 +1236,7 @@ function checkBlastZones(state) {
     if (!fighter.alive) continue;
     if (fighter.x < blast.left || fighter.x > blast.right
       || fighter.y < blast.top || fighter.y > blast.bottom) {
-      killFighter(state, fighter);
+      killFighter(state, fighter, null, 'fall');
     }
   }
 }
@@ -1250,8 +1261,9 @@ function checkRoundEnd(state) {
     if (winner) winner.roundWins += 1;
   }
   state.roundWinnerId = winner?.id ?? null;
+  if (state.modeId === 'saber') state.roundHighlights = roundHighlightsFor(state.fighters);
   state.phase = 'roundEnd';
-  state.roundEndTimer = ROUND_END_LINGER
+  state.roundEndTimer = (state.modeId === 'saber' ? SABER_ROUND_END_LINGER : ROUND_END_LINGER)
     + (getMode(state.modeId).finalKillSlowmo ? FINAL_KILL_SLOWMO_FRAMES : 0);
   state.projectiles = [];
   state.bomb = null; // no fuse ticking under the banner

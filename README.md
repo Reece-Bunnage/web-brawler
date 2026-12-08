@@ -55,6 +55,20 @@ your guard, and a block lasts at most 1.5 s before it needs a moment to
 recharge. **Throw** (Q) sends your saber out like a boomerang: it deals 50 damage once per opponent per throw (five throws per player per round, fully replenished on each credited kill in matches starting with 3+ players) and flies back to your hand, but you're empty-handed until
 you catch it, and a guard (or a swinging blade) knocks it back.
 
+Saber combat has distinct sounds and callouts for blocks, perfect parries,
+clashes and guard exhaustion, plus separate saber-hit, throw and catch cues.
+The cyan meter under a fighter's health/throw indicators shows remaining
+guard time; it turns amber near exhaustion and red during recovery. An online
+**YOU** badge identifies your fighter; the shared local screen uses **P1/P2**.
+Team badges use **▲ Light** and **◆ Dark** shapes as well as blade colors.
+
+A four-entry kill feed distinguishes slashes, saber throws, falls, lava,
+grinders and departures. The end of each saber round shows up to three
+highlights for eliminations, perfect parries, clashes or survival, including
+tied players. These results come from the authoritative simulation and reset
+each round; match scores are preserved. Round banners last three seconds after
+the final-kill replay so there is time to read the highlights.
+
 Levels are defined in `shared/levels.js` — adding one is just another entry
 in that file. Give a level a `tag` to reserve it for modes with a matching
 `levelTag` in `shared/modes.js`, and a `theme` for its own sky and lighting.
@@ -157,6 +171,10 @@ predicted, so movement feels instant even though the server is authoritative.
   full lobby/match integration test against a real server process.
 - `node test/arenas.online.test.js` checks real 2-, 4-, and 8-player saber
   rooms, arena sizes, and synchronized terrain clocks across every saber map.
+- `node test/feedback.browser.test.mjs` optionally checks Canvas rendering,
+  snapshot feedback and real offline Web Audio synthesis, including mute and
+  a crowded mix. It writes a preview screenshot in a temporary directory.
+  Set `CHROME_BIN` if Chrome is not in its default Windows installation path.
 - Saber layout resolution and round-local mechanics live in `shared/arenas.js`.
   Level definitions can add `movingPlatforms: [{id,x,y,endX,endY,w,h,period}]`
   (either endpoint coordinate is optional), or `id` and `breakable: true` on
