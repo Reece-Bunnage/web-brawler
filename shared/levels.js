@@ -614,6 +614,32 @@ export const LEVELS = [
   },
 ];
 
+LEVELS.push({
+  id: 'dustwater', name: 'Dustwater Gulch', tag: 'western', width: 1760, height: 900,
+  solids: [
+    {x:0,y:780,w:1760,h:120},
+    {x:475,y:690,w:65,h:90}, {x:875,y:710,w:80,h:70},
+    {x:1360,y:680,w:70,h:100},
+  ],
+  platforms: [
+    {x:60,y:650,w:140,h:14},
+    {x:140,y:540,w:300,h:14}, {x:160,y:420,w:260,h:14},
+    {x:540,y:590,w:180,h:14}, {x:560,y:420,w:240,h:14},
+    {x:870,y:510,w:240,h:14}, {x:930,y:330,w:180,h:14},
+    {x:1180,y:560,w:220,h:14}, {x:1220,y:430,w:220,h:14},
+    {x:1490,y:570,w:170,h:14}, {x:1500,y:430,w:160,h:14},
+    {x:1510,y:290,w:160,h:14},
+  ],
+  spawnPoints: [
+    {x:90,y:780}, {x:400,y:780}, {x:740,y:780}, {x:1140,y:780}, {x:1650,y:780},
+    {x:260,y:420}, {x:650,y:420}, {x:1020,y:330}, {x:1320,y:430}, {x:1590,y:290},
+  ],
+  dropRange:{min:80,max:1680},accent:'#b7753f',
+  mechanicHint:'Click/F fires · R reloads · Right-click/E hat deflect · Jump and dash to dodge',
+  theme:{sky:['#dca56a','#f4d7a3'],haze:'#be8451',edge:'#f7d794',
+    suns:[{x:0.8,y:0.21,r:45,color:'#fff2c2'}]},
+});
+
 // Indices of the levels a mode plays: those tagged with the mode's levelTag,
 // or every untagged level when the mode has none.
 export function levelPool(levelTag) {

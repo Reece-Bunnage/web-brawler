@@ -89,6 +89,13 @@ MODES.master = {
   minPlayers: 2, maxPlayers: 2, allMasters: true, teamEvent: null,
 };
 
+MODES.quickdraw = {
+  id: 'quickdraw', name: 'High Noon · Quickdraw',
+  description: 'Blind spawns, a random DRAW signal, and one-hit six-shooters. Jump and dash around slow bullets. Right-click/E flicks your hat to deflect one frontal bullet. R reloads.',
+  weaponSpawns: false, pickups: false, throwEnabled: false, respawn: false,
+  rounds: true, winCondition: 'roundWins', equip: 'revolver', levelTag: 'western',
+  quickdraw: true, finalKillSlowmo: true,
+};
 export const MODE_IDS = Object.keys(MODES);
 
 export function getMode(id) {

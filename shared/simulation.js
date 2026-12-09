@@ -30,6 +30,7 @@ import { canFormTeams, colorFor, normalizeSettings } from './lobby.js';
 import { masterClass, hasStaff, RIPOSTE_READY_FRAMES, DUELIST_PARRY_WINDOW,
   FORCE_CONE_DOT, FORCE_GUARD_FACTOR, FORCE_LIFT } from './masterClasses.js';
 import { getMode } from './modes.js';
+import { QUICKDRAW } from './quickdraw.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
 import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep,
@@ -155,6 +156,16 @@ function resetFightersForRound(state) {
   let spawnPoints = getLevel(state).spawnPoints;
   let list = Object.values(state.fighters);
   assignTeams(state, mode, list);
+  if (mode.quickdraw) {
+    spawnPoints = [...spawnPoints];
+    for (let i = spawnPoints.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRandom(state) * (i + 1));
+      [spawnPoints[i], spawnPoints[j]] = [spawnPoints[j], spawnPoints[i]];
+    }
+    const wait = QUICKDRAW.waitMin + Math.floor(nextRandom(state) * (QUICKDRAW.waitMax - QUICKDRAW.waitMin + 1));
+    state.countdownTimer = QUICKDRAW.blindFrames + QUICKDRAW.revealFrames + wait;
+    state.quickdraw = { total: state.countdownTimer, revealAt: state.countdownTimer - QUICKDRAW.blindFrames };
+  }
   if (state.teamRound) {
     // Light side spawns on the left, Dark on the right.
     const byX = [...spawnPoints].sort((a, b) => a.x - b.x);
@@ -246,6 +257,10 @@ function resetFighterCombatState(f) {
   f.forceAimX = f.facing;
   f.forceAimY = 0;
   f.splitSaberOut = false;
+  f.ammo = QUICKDRAW.ammo;
+  f.reloadFrames = 0;
+  f.hatFrames = 0;
+  f.hatCooldown = 0;
   f.blocking = false;
   f.blockFrames = 0;
   f.blockCooldown = 0;
@@ -297,7 +312,8 @@ export function stepGame(state, inputs, dt) {
       }
       if (next.countdownTimer <= 0) {
         next.phase = 'playing';
-        next.events.push({ type: 'roundStart', round: next.roundNumber });
+        if (mode.quickdraw) next.quickdraw.drawTick = next.tick;
+        next.events.push({ type: 'roundStart', round: next.roundNumber, quickdraw: Boolean(mode.quickdraw) });
         if (mode.bomb) armBomb(next, mode);
       }
       return next;
@@ -426,6 +442,12 @@ function stepFighter(state, fighter, input, mode) {
   }
   const weapon = fighter.weaponId ? WEAPONS[fighter.weaponId] : null;
   updateBlock(state, fighter, input, weapon);
+  if (mode.quickdraw) {
+    stepQuickdraw(state, fighter, input);
+    applyMovementInput(state, fighter, input, getLevel(state));
+    stepFighterPhysics(state, fighter, input);
+    return;
+  }
 
   if (fighter.flinchFrames === 0) {
     applyMovementInput(state, fighter, input, getLevel(state));
@@ -458,6 +480,33 @@ function stepFighter(state, fighter, input, mode) {
     && !['left', 'right', 'down', 'jump', 'shoot', 'dash', 'throw', 'block', 'force'].some(key => input[key]);
   if (!canEmote || !input.emote) fighter.emoteFrames = 0;
   else if (!fighter.emoteFrames) fighter.emoteFrames = EMOTE_FRAMES;
+}
+
+function stepQuickdraw(state, fighter, input) {
+  if (fighter.hatCooldown > 0) fighter.hatCooldown--;
+  if (fighter.hatFrames > 0) fighter.hatFrames--;
+  if (fighter.reloadFrames > 0) {
+    if (--fighter.reloadFrames === 0) {
+      fighter.ammo = QUICKDRAW.ammo;
+      state.events.push({type:'reloadDone',id:fighter.id,x:fighter.x,y:fighter.y});
+    }
+    return;
+  }
+  if (pressed(input, fighter.prevInput, 'force') && fighter.ammo < QUICKDRAW.ammo) {
+    fighter.reloadFrames = QUICKDRAW.reloadFrames;
+    fighter.hatFrames = 0;
+    state.events.push({type:'reload',id:fighter.id,x:fighter.x,y:fighter.y});
+    return;
+  }
+  if (pressed(input, fighter.prevInput, 'block') && !fighter.hatCooldown) {
+    fighter.hatFrames = QUICKDRAW.hatFrames;
+    fighter.hatCooldown = QUICKDRAW.hatCooldown;
+    state.events.push({type:'hatFlick',id:fighter.id,x:fighter.x,y:fighter.y});
+  }
+  if (input.shoot && !fighter.hatFrames) {
+    if (fighter.ammo > 0) tryFire(state, fighter, input);
+    else if (pressed(input, fighter.prevInput, 'shoot')) state.events.push({type:'dryFire',id:fighter.id});
+  }
 }
 
 function stepForcePowers(state) {
@@ -770,6 +819,10 @@ function tryFire(state, fighter, input) {
   const weapon = WEAPONS[fighter.weaponId];
   if (fighter.fireCooldown > 0) return;
   if (!weapon.auto && !pressed(input, fighter.prevInput, 'shoot')) return;
+  if (weapon.id === 'revolver') {
+    if (fighter.ammo <= 0 || fighter.reloadFrames) return;
+    fighter.ammo--;
+  }
   fighter.fireCooldown = weapon.fireCooldown;
 
   const baseAngle = Math.atan2(fighter.aimY, fighter.aimX);
@@ -1030,6 +1083,17 @@ function stepProjectiles(state) {
 
       for (const victim of Object.values(state.fighters)) {
         if (!victim.alive || victim.id === p.ownerId) continue;
+        if (p.weaponId === 'revolver' && victim.hatFrames > 0 && (p.deflections ?? 0) < QUICKDRAW.maxDeflections
+          && Math.hypot(p.x - victim.x, p.y - victim.y) < QUICKDRAW.hatRadius
+          && (Math.sign(p.x - victim.x) || victim.facing) === victim.facing) {
+          victim.hatFrames = 0;
+          p.ownerId = victim.id;p.deflections = (p.deflections ?? 0) + 1;
+          p.vx = victim.aimX * weapon.projectileSpeed;p.vy = victim.aimY * weapon.projectileSpeed;
+          p.x = victim.x + victim.aimX * QUICKDRAW.hatRadius;
+          p.y = victim.y + victim.aimY * QUICKDRAW.hatRadius;
+          state.events.push({type:'bulletDeflect',id:victim.id,x:p.x,y:p.y});
+          break;
+        }
         if (!pointInFighter(p.x, p.y, victim)) continue;
         if (weapon.explosive) {
           explode(state, p, weapon);
@@ -1039,7 +1103,7 @@ function stepProjectiles(state) {
           damageFighter(state, victim, Math.round(weapon.damage * scale), p.ownerId, {
             vx: (p.vx / norm) * weapon.knockback * scale,
             vy: (p.vy / norm) * weapon.knockback * scale,
-          });
+          }, p.weaponId === 'revolver' ? (p.deflections ? 'ricochet' : 'revolver') : 'combat');
         }
         consumed = true;
         break;

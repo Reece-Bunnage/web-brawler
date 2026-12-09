@@ -109,7 +109,14 @@ export class AudioManager {
         this._tone({ freq: 100, freqEnd: 45, type: 'sine', decay: 0.2, gain: 0.22 });break;
       case 'enemySpawn': if (this._throttle('enemySpawn', 0.2)) this._tone({ freq: 180, freqEnd: 100, type: 'triangle', decay: 0.16, gain: 0.14 }); break;
       case 'waveClear': this._roundEnd(); break;
-      case 'roundStart': this._go(); break;
+      case 'roundStart':
+        if(ev.quickdraw){this._tone({freq:220,freqEnd:110,type:'triangle',decay:0.4,gain:0.25});this._noise({duration:0.07,type:'highpass',freq:3000,gain:0.2});}
+        else this._go();break;
+      case 'hatFlick': this._noise({duration:0.09,type:'bandpass',freq:700,freqEnd:1800,gain:0.24});break;
+      case 'bulletDeflect': this._steelClash();break;
+      case 'reload': this._tone({freq:180,type:'triangle',decay:0.07,gain:0.16});break;
+      case 'reloadDone': this._tone({freq:600,freqEnd:250,type:'square',decay:0.06,gain:0.1});break;
+      case 'dryFire': if(this._throttle('dryFire',0.15))this._noise({duration:0.025,type:'highpass',freq:2500,gain:0.12});break;
       case 'roundEnd': this._roundEnd(); break;
       case 'matchEnd': this._matchEnd(); break;
     }
@@ -126,6 +133,9 @@ export class AudioManager {
 
   _shot(ev) {
     switch (ev.weaponId) {
+      case 'revolver':
+        this._noise({duration:0.12,type:'highpass',freq:2000,gain:0.3});
+        this._tone({freq:180,freqEnd:55,type:'triangle',decay:0.18,gain:0.3});break;
       case 'pistol':
         this._tone({ freq: 240, freqEnd: 90, type: 'square', decay: 0.09, gain: 0.28 });
         this._noise({ duration: 0.05, type: 'highpass', freq: 1800, gain: 0.18 });
@@ -337,6 +347,16 @@ export class AudioManager {
   }
 
   _updateCountdown(state) {
+    if(state.modeId==='quickdraw') {
+      if(state.phase==='countdown' && this._lastCountSec!==-state.roundNumber){
+        this._lastCountSec=-state.roundNumber;
+        this._noise({duration:1,type:'bandpass',freq:400,freqEnd:900,q:0.5,gain:0.09});
+        this._noise({duration:0.06,type:'highpass',freq:1800,gain:0.18,t:0.25});
+        this._tone({freq:350,freqEnd:170,type:'triangle',decay:0.07,gain:0.12,t:0.35});
+      }
+      if(state.phase!=='countdown')this._lastCountSec=null;
+      return;
+    }
     if (state.phase === 'countdown') {
       const sec = Math.ceil((state.countdownTimer ?? 0) / TICK_RATE);
       if (sec !== this._lastCountSec && sec > 0) {

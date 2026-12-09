@@ -167,6 +167,7 @@ export class GameServer {
       forceFrames: f.forceFrames,
       forceAimX: f.forceAimX,
       forceAimY: f.forceAimY,
+      ammo: f.ammo, reloadFrames: f.reloadFrames, hatFrames: f.hatFrames, hatCooldown: f.hatCooldown,
       riposteFrames: f.riposteFrames,
       splitSaberOut: f.splitSaberOut,
       respawnTimer: f.respawnTimer,
@@ -196,7 +197,7 @@ export class GameServer {
     }));
     const projectiles = this.state.projectiles.map((p) => ({
       id: p.id, weaponId: p.weaponId, x: r1(p.x), y: r1(p.y), vx: r1(p.vx), vy: r1(p.vy),
-      kind: p.kind, doubleBlade: p.doubleBlade, spin: p.spin, ownerId: p.ownerId,
+      kind: p.kind, doubleBlade: p.doubleBlade, spin: p.spin, ownerId: p.ownerId, deflections: p.deflections,
     }));
     const drops = this.state.drops.map((d) => ({
       id: d.id, weaponId: d.weaponId, x: r1(d.x), y: r1(d.y), landed: d.landed,
@@ -217,6 +218,7 @@ export class GameServer {
       roundNumber: this.state.roundNumber,
       levelIndex: this.state.levelIndex,
       settings: this.state.settings,
+      quickdraw: this.state.quickdraw,
       arena: this.state.arena,
       survival: this.state.survival,
       killFeed: this.state.killFeed,

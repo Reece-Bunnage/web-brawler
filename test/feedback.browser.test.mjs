@@ -21,6 +21,7 @@ import { roundHighlightsFor } from '/shared/feedback.js';
 import { LEVELS } from '/shared/levels.js';
 import { PLAYER_COLORS, SABER_MAPS } from '/shared/lobby.js';
 import { MASTER_CLASSES } from '/shared/masterClasses.js';
+import { QUICKDRAW } from '/shared/quickdraw.js';
 try {
   const check=(value,label)=>{if(!value)throw new Error(label)};
   const state=createInitialState(Array.from({length:8},(_,i)=>({id:'p'+i,name:['Alice','Bob','Casey','Devin','Emery','Frankie','Gabriel','Harper'][i]})),1,LEVELS.findIndex(l=>l.id==='outpost'),'saber');
@@ -124,6 +125,24 @@ try {
     r.draw(s);
     const snap={...s,fighters:Object.values(s.fighters)};
     check(interpolateSnapshots(snap,snap,0.5).fighters.a.masterClassId===id,'Class disappeared in interpolation');
+  }
+  const westernGrid=document.createElement('div');westernGrid.id='western-preview';westernGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(westernGrid);
+  for(const phase of ['blind','reveal','playing','finish']){
+    const s=createInitialState(Array.from({length:8},(_,i)=>({id:'cow'+i,name:'Cowboy '+(i+1)})),7,null,'quickdraw');
+    const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';westernGrid.append(c);
+    const r=new Renderer(c);r.playerLabels={cow0:'YOU'};
+    if(phase==='reveal')s.countdownTimer=s.quickdraw.revealAt-QUICKDRAW.revealFrames;
+    if(phase==='playing'||phase==='finish'){s.phase='playing';s.tick=500;s.quickdraw.drawTick=0;s.fighters.cow0.hatFrames=5;s.fighters.cow1.reloadFrames=60;
+      s.projectiles=[{id:1,ownerId:'cow0',weaponId:'revolver',x:800,y:560,vx:8,vy:0},{id:2,ownerId:'cow1',weaponId:'revolver',x:1180,y:660,vx:-8,vy:0,deflections:1}];}
+    r.draw(s);
+    if(phase==='blind'){const pixel=r.ctx.getImageData(20,20,1,1).data;check(pixel[0]<10&&pixel[1]<10&&pixel[2]<10,'Blackout leaked world or HUD');}
+    if(phase==='finish'){
+      const f=s.fighters.cow2;f.alive=false;
+      r.addEvent({type:'death',id:f.id,x:f.x,y:f.y,color:f.color,vx:8,vy:-4});r.addEvent({type:'roundEnd'});r.draw(s);
+      check(r.inSlowmo,'Western final elimination missing slow motion');
+    }
+    const snap={...s,fighters:Object.values(s.fighters)};
+    check(interpolateSnapshots(snap,snap,0.5).quickdraw.total===s.quickdraw.total,'Online blackout metadata lost');
   }
   const survivalGrid=document.createElement('div');
   survivalGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(survivalGrid);
@@ -250,13 +269,16 @@ try {
   const cues=[{type:'saberBlock',parry:false},{type:'saberBlock',parry:true},{type:'saberClash'},
     {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberSwing'},{type:'saberThrow'},{type:'saberCatch'},
     {type:'forceWindup'},{type:'forceCast',power:'pull'},{type:'forceCast',power:'push'},
+    {type:'shot',weaponId:'revolver'},{type:'hatFlick'},{type:'bulletDeflect'},{type:'reload'},{type:'reloadDone'},
     {type:'saberSwing',weaponId:'katana'},{type:'saberClash',weaponId:'katana'},
     {type:'saberBlock',weaponId:'katana',parry:false}];
   const samples=[];
-  for(const cue of [...cues,{type:'muted'},{type:'crowd'}]){
+  const isWestern=cue=>cue.weaponId==='revolver'||['hatFlick','bulletDeflect','reload','reloadDone'].includes(cue.type);
+  for(const cue of [...cues,{type:'muted'},{type:'crowd'},{type:'westernCrowd'}]){
     const audio=new AudioManager();audio.muted=false;audio.volume=0.5;audio.unlock();
     if(cue.type==='muted'){audio.setMuted(true);audio.addEvent(cues[1]);}
-    else if(cue.type==='crowd'){for(let i=0;i<8;i++){audio.addEvent({type:'saberSwing'});for(const event of cues)audio.addEvent(event);}}
+    else if(cue.type==='crowd'){for(let i=0;i<8;i++){audio.addEvent({type:'saberSwing'});for(const event of cues.filter(c=>!isWestern(c)))audio.addEvent(event);}}
+    else if(cue.type==='westernCrowd'){for(let i=0;i<8;i++)for(const event of cues.filter(isWestern))audio.addEvent(event);}
     else audio.addEvent(cue);
     const buffer=await audio.ctx.startRendering(), data=buffer.getChannelData(0);
     let energy=0,peak=0;for(const value of data){check(Number.isFinite(value),'Nonfinite audio');energy+=value*value;peak=Math.max(peak,Math.abs(value));}
@@ -322,6 +344,9 @@ try {
   const frameBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('iframe').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
   const chatShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:frameBounds.result.value});
   await writeFile(join(scratch,'chat.png'),Buffer.from(chatShot.data,'base64'));
+  const westernBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#western-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
+  const westernShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:westernBounds.result.value});
+  await writeFile(join(scratch,'western.png'),Buffer.from(westernShot.data,'base64'));
   console.log('Feedback Canvas and Web Audio checks passed. Screenshot: '+join(scratch,'feedback.png'));
   console.log(outcome.text.split('Canvas, snapshot, and offline audio checks passed. ')[1]??'');
 } finally {socket?.close();browser?.kill();server.close();}

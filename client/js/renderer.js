@@ -15,6 +15,7 @@ import { worldSize } from '/shared/levels.js';
 import { arenaLevel } from '/shared/arenas.js';
 import { getMode } from '/shared/modes.js';
 import { masterClass, hasStaff } from '/shared/masterClasses.js';
+import { QUICKDRAW } from '/shared/quickdraw.js';
 
 const HEAD_R = 8;
 
@@ -208,6 +209,9 @@ export class Renderer {
   // one-shot visual effects.
   addEvent(ev) {
     switch (ev.type) {
+      case 'bulletDeflect':
+        this.effects.push({type:'combatCue',text:'HAT TRICK!',color:'#ffe1a0',x:ev.x,y:ev.y-36,age:0,life:36});
+        this.effects.push({type:'clash',x:ev.x,y:ev.y,age:0,life:10});this.addShake(3);break;
       case 'forceWindup':
       case 'forceImpact':
         this.effects.push({ type: 'combatCue', text: ev.text.toUpperCase(), color: '#a4eaff', x: ev.x, y: ev.y - 48, age: 0, life: 32 });
@@ -369,7 +373,7 @@ export class Renderer {
 
     // Screen space: HUD and banners are pinned to the view.
     this.drawHUD(state);
-    if (getMode(state.modeId).saberThrow || state.survival) {
+    if (getMode(state.modeId).saberThrow || state.survival || state.modeId === 'quickdraw') {
       this.drawPlayerMarkers(state);
       this.drawKillFeed(state);
     }
@@ -386,12 +390,17 @@ export class Renderer {
     if (this.netDebug && this.netStats) this.drawNetStats();
     if (state.matchTimer != null && state.phase === 'playing') this.drawMatchClock(state);
     if (this.slowmo) {
+      if (state.modeId === 'quickdraw') { ctx.fillStyle='rgba(135,83,24,0.2)';ctx.fillRect(0,0,STAGE.width,STAGE.height); }
       this.drawLetterbox();
       this.slowmo.frames -= 1;
       if (this.slowmo.frames <= 0) this.slowmo = null;
       return; // banners wait until the replay ends
     }
     if (state.phase === 'countdown') this.drawCountdown(state);
+    if (state.modeId === 'quickdraw' && state.phase === 'playing' && state.tick - state.quickdraw?.drawTick < 45) {
+      ctx.save();ctx.textAlign='center';ctx.font='bold 66px Georgia';ctx.fillStyle='#3d2012';ctx.strokeStyle='#ffe8ac';ctx.lineWidth=5;
+      ctx.strokeText('DRAW!',STAGE.width/2,135);ctx.fillText('DRAW!',STAGE.width/2,135);ctx.restore();
+    }
     if (state.survival) this.drawSurvivalStatus(state);
     if (state.phase === 'roundEnd') this.drawRoundBanner(state);
     if (state.phase === 'ended') this.drawWinner(state);
@@ -611,6 +620,7 @@ export class Renderer {
 
   drawStage(level) {
     const { ctx } = this;
+    if (level.tag === 'western') this.drawWesternTown();
     const edge = level.theme?.edge ?? '#565d7d';
     for (const s of level.solids) {
       if (s.crystal) continue;
@@ -694,6 +704,28 @@ export class Renderer {
       }
       ctx.restore();
     }
+  }
+
+  drawWesternTown() {
+    const {ctx}=this;ctx.save();
+    const buildings=[{x:140,y:420,w:300,name:'SALOON'},{x:540,y:420,w:260,name:'GENERAL STORE'},
+      {x:870,y:330,w:240,name:'DUSTWATER BANK'},{x:1180,y:430,w:260,name:'SHERIFF'}];
+    for(const b of buildings){
+      ctx.fillStyle='#6b442b';ctx.fillRect(b.x,b.y,b.w,780-b.y);
+      ctx.strokeStyle='#94613d';ctx.lineWidth=2;
+      for(let y=b.y+14;y<780;y+=22)line(ctx,b.x,y,b.x+b.w,y);
+      ctx.fillStyle='#b9824c';ctx.fillRect(b.x-8,b.y+20,b.w+16,48);
+      ctx.fillStyle='#2b2018';ctx.font='bold 18px Georgia';ctx.textAlign='center';ctx.fillText(b.name,b.x+b.w/2,b.y+50);
+      for(let x=b.x+28;x<b.x+b.w-30;x+=66){ctx.fillStyle='#f4cc7c';ctx.fillRect(x,b.y+100,30,45);ctx.strokeStyle='#3c291e';line(ctx,x+15,b.y+100,x+15,b.y+145);}
+      ctx.fillStyle='#34251e';ctx.fillRect(b.x+b.w/2-23,700,46,80);
+    }
+    ctx.strokeStyle='#765233';ctx.lineWidth=10;
+    for(const x of [1525,1655])line(ctx,x,290,x,780);
+    ctx.lineWidth=5;line(ctx,1525,320,1655,710);line(ctx,1655,320,1525,710);
+    ctx.fillStyle='#94704c';ctx.fillRect(1500,220,180,70);ctx.strokeStyle='#4f3929';ctx.lineWidth=4;
+    for(const y of [225,250,280])line(ctx,1500,y,1680,y);
+    ctx.fillStyle='#ffe4a1';ctx.font='bold 18px Georgia';ctx.fillText('WATER',1555,263);
+    ctx.restore();
   }
 
   drawHazards(level, tick) {
@@ -962,6 +994,12 @@ export class Renderer {
     ctx.restore();
 
     // HP bar + name above the head.
+    if (f.weaponId === 'revolver') {
+      ctx.save();ctx.translate(f.x,f.y-35);ctx.fillStyle='#59371f';
+      ctx.fillRect(-17,-2,34,5);ctx.fillRect(-10,-12,20,11);ctx.fillStyle=f.color;ctx.fillRect(-10,-4,20,3);
+      if(f.hatFrames>0){const angle=f.facing>0?0:Math.PI;ctx.strokeStyle='#ffe3a0';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,25,36,angle-1.2,angle+1.2);ctx.stroke();}
+      ctx.restore();
+    }
     if (f.forceFrames > 0 && f.masterClassId) {
       const power = masterClass(f.masterClassId).force;
       const angle = Math.atan2(f.forceAimY ?? 0, f.forceAimX ?? f.facing);
@@ -1409,15 +1447,16 @@ export class Renderer {
       ctx.restore();
     } else {
       // Bullet: short tracer along the velocity.
-      const len = Math.min(10, Math.hypot(p.vx, p.vy));
+      const len = p.weaponId === 'revolver' ? 22 : Math.min(10, Math.hypot(p.vx, p.vy));
       const nx = p.vx / (Math.hypot(p.vx, p.vy) || 1);
       const ny = p.vy / (Math.hypot(p.vx, p.vy) || 1);
-      ctx.strokeStyle = '#ffe08a';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = p.weaponId === 'revolver' ? this._fighterColors.get(p.ownerId) ?? '#ffe08a' : '#ffe08a';
+      ctx.lineWidth = p.weaponId === 'revolver' ? 3.5 : 2.5;
       ctx.beginPath();
       ctx.moveTo(p.x - nx * len, p.y - ny * len);
       ctx.lineTo(p.x, p.y);
       ctx.stroke();
+      if (p.weaponId === 'revolver') {ctx.fillStyle='#fff6d5';ctx.beginPath();ctx.arc(p.x,p.y,2,0,Math.PI*2);ctx.fill();}
     }
   }
 
@@ -1621,6 +1660,13 @@ export class Renderer {
     fighters.forEach((f, i) => {
       const x = startX + i * slotW;
       const y = STAGE.height - 74;
+      if (state.modeId === 'quickdraw') {
+        ctx.fillStyle='rgba(40,23,13,0.9)';ctx.fillRect(x+8,y-48,slotW-16,44);
+        ctx.fillStyle='#ffe4ad';ctx.font='11px system-ui';
+        const reloadKey=this.playerLabels[f.id]==='P2'?'Num0':'R';
+        ctx.fillText(f.reloadFrames?`RELOADING · ${(f.reloadFrames/TICK_RATE).toFixed(1)}s`:`${'●'.repeat(f.ammo??0)}${'○'.repeat(QUICKDRAW.ammo-(f.ammo??0))} · ${reloadKey} reload`,x+14,y-30);
+        ctx.fillText(f.hatCooldown?`Hat · ${(f.hatCooldown/TICK_RATE).toFixed(1)}s`:'Hat deflect · READY',x+14,y-12);
+      }
       if (f.masterClassId) {
         const cls = masterClass(f.masterClassId);
         ctx.fillStyle = 'rgba(10,12,20,0.85)';ctx.fillRect(x + 8, y - 52, slotW - 16, 49);
@@ -1736,6 +1782,14 @@ export class Renderer {
 
   drawCountdown(state) {
     const { ctx } = this;
+    if(state.modeId==='quickdraw') {
+      const revealAt=state.quickdraw?.revealAt??0;
+      const alpha=Math.max(0,Math.min(1,(state.countdownTimer-revealAt+QUICKDRAW.revealFrames)/QUICKDRAW.revealFrames));
+      ctx.save();ctx.fillStyle=`rgba(5,3,2,${alpha})`;ctx.fillRect(0,0,STAGE.width,STAGE.height);
+      ctx.textAlign='center';ctx.fillStyle=alpha>0.6?'#f5d79a':'#3e2416';ctx.font='bold 44px Georgia';
+      ctx.fillText(alpha>=1?'HIGH NOON':'WAIT FOR THE SIGNAL…',STAGE.width/2,STAGE.height/2);
+      ctx.font='18px Georgia';ctx.fillText('Six shots. One chance. Keep your hat handy.',STAGE.width/2,STAGE.height/2+42);ctx.restore();return;
+    }
     const seconds = Math.ceil((state.countdownTimer ?? 0) / TICK_RATE);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fillRect(0, 0, STAGE.width, STAGE.height);
@@ -1810,7 +1864,7 @@ export class Renderer {
 
   drawKillFeed(state) {
     const { ctx } = this;
-    const causes = { saber: 'SLASH', saberThrow: 'SABER THROW', lava: 'LAVA', saw: 'GRINDER',
+    const causes = { revolver:'QUICKDRAW',ricochet:'HAT DEFLECTION',saber: 'SLASH', saberThrow: 'SABER THROW', lava: 'LAVA', saw: 'GRINDER',
       fall: 'FELL', disconnect: 'LEFT', combat: 'ELIMINATED' };
     const entries = (state.killFeed ?? []).filter((entry) => state.tick - entry.tick < KILL_FEED_FRAMES);
     ctx.save();
@@ -1976,6 +2030,7 @@ export function interpolateSnapshots(a, b, t) {
     winnerId: b.winnerId,
     modeId: b.modeId,
     settings: b.settings,
+    quickdraw: b.quickdraw,
     matchTimer: b.matchTimer,
     bomb: b.bomb,
     tick: b.tick,
@@ -2044,6 +2099,9 @@ function drawGunShape(ctx, weaponId, color = '#cdd3ea', doubleBlade = false) {
       ctx.restore();
       break;
     }
+    case 'revolver':
+      ctx.fillStyle='#b4aaa0';ctx.fillRect(0,-3,22,5);ctx.beginPath();ctx.arc(4,0,5,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#714a29';ctx.fillRect(-2,2,6,10);break;
     case 'pistol':
       ctx.fillRect(0, -2.5, 16, 5);
       ctx.fillRect(1, 0, 4, 9);

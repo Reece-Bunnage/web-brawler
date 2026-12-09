@@ -174,6 +174,21 @@ share the address with people you trust, and stop the server when you're done.
 
 ## Modes
 
+**High Noon · Quickdraw** is a wild-west mode for 2–8 players in **Dustwater
+Gulch**, with street cover, balconies, roofs and a water tower. Each round
+shuffles safe spawns, starts blind, reveals the town, then waits for a random
+**DRAW!** signal. Movement and firing stay locked until that signal.
+
+Six-shot revolvers kill in one hit. Bright, slower bullets can be dodged with
+jumps, dashes and platform drops. **R** reloads (local P2: **NumPad 0**).
+Tap **right-click/E** (local P2: **semicolon**) for a short hat deflection that
+catches one frontal bullet and redirects it along your aim. It has a cooldown;
+holding it gives no permanent shield. Deflected bullets take your color and
+award you the elimination. Reloading leaves you unable to shoot or deflect.
+First to five rounds wins, with a sepia slow-motion final elimination.
+
+The complete agreed design and extra ideas are saved in [HIGH_NOON_PLAN.md](HIGH_NOON_PLAN.md).
+
 Online room chat works in the lobby and during matches: press **Enter** (or
 click **Chat**) to type, **Enter** to send, and **Esc** to cancel. Controls pause
 while typing. Messages use the sender's selected color; recent messages fade

@@ -100,4 +100,7 @@ export const WEAPONS = {
 WEAPONS.katana = { ...WEAPONS.saber, id: 'katana', name: 'Katana', damage: 60 };
 
 // The sky-drop pool: guns only — melee weapons are mode-equipped, never drop.
-export const WEAPON_IDS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].melee);
+WEAPONS.revolver = { ...WEAPONS.pistol, id: 'revolver', name: 'Six-shooter',
+  modeOnly: true, damage: 100, knockback: 12, fireCooldown: 25,
+  projectileSpeed: 8, projectileLife: 160, spread: 0, recoil: 1.1 };
+export const WEAPON_IDS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].melee && !WEAPONS[id].modeOnly);
