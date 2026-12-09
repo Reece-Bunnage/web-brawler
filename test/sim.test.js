@@ -1020,6 +1020,42 @@ test('Master survives one strike, hits behind, refills eight and resets in solo 
   assert.equal(s.fighters.red.throwsLeft, 5);
 });
 
+test('saber FFA: random safe, separated spawns each round with deterministic replay', () => {
+  for (const level of LEVELS.filter(l => l.tag === 'saber')) {
+    const assignments = new Set();
+    for (let count = 2; count <= 8; count++) {
+      const configs = Array.from({ length: count }, (_, i) => ({ id: 'p' + i }));
+      for (let seed = 1; seed <= 12; seed++) {
+        let s = createInitialState(configs, seed, null, 'saber', { teams: 'off', map: level.id });
+        assert.deepEqual(s, createInitialState(configs, seed, null, 'saber', { teams: 'off', map: level.id }));
+        const points = arenaLevel(s).spawnPoints;
+        const poses = () => Object.values(s.fighters).map(f => `${f.x},${f.y}`);
+        assert.equal(new Set(poses()).size, count, 'no shared spawns');
+        for (const f of Object.values(s.fighters)) {
+          assert.ok(points.some(p => p.x === f.x && p.y === bottom(f)), `${level.id}: authored safe spawn`);
+        }
+        if (count === 2) {
+          const [a, b] = Object.values(s.fighters);
+          const distance = (p, q) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+          const farthestFrom = f => Math.max(...points.map(p => distance({ x: f.x, y: bottom(f) }, p)));
+          assert.ok(distance(a, b) === farthestFrom(a) || distance(a, b) === farthestFrom(b), 'two players start far apart');
+        }
+        if (count === 8) {
+          assignments.add(poses().join('|'));
+          for (let round = 0; round < 3; round++) {
+            s.phase = 'roundEnd';s.roundEndTimer = 1;
+            s = stepGame(s, {}, DT);
+            assert.equal(s.phase, 'countdown');
+            assert.equal(s.teamRound, false);
+            assignments.add(poses().join('|'));
+          }
+        }
+      }
+    }
+    assert.ok(assignments.size > 12, `${level.id}: spawn assignments change across rounds`);
+  }
+});
+
 test('team duels: even sides, Light spawns left of Dark', () => {
   const ids = [...FOUR, 'p5', 'p6', 'p7', 'p8'];
   const s = saberRound(ids, true);

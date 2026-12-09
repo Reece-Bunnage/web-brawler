@@ -156,6 +156,31 @@ function resetFightersForRound(state) {
   let spawnPoints = getLevel(state).spawnPoints;
   let list = Object.values(state.fighters);
   assignTeams(state, mode, list);
+  if (mode.id === 'saber' && !state.teamRound) {
+    // Choose from authored safe points, starting randomly and spreading the
+    // remaining players away from their nearest opponent (especially in 2–4P).
+    const candidates = [...spawnPoints];
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRandom(state) * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    const selected = [candidates.pop()];
+    while (selected.length < list.length && candidates.length) {
+      let best = 0, bestDistance = -1;
+      candidates.forEach((point, i) => {
+        const distance = Math.min(...selected.map(other =>
+          (point.x - other.x) ** 2 + (point.y - other.y) ** 2));
+        if (distance > bestDistance) { best = i;bestDistance = distance; }
+      });
+      selected.push(candidates.splice(best, 1)[0]);
+    }
+    // Randomize who receives each selected position, too.
+    for (let i = selected.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRandom(state) * (i + 1));
+      [selected[i], selected[j]] = [selected[j], selected[i]];
+    }
+    spawnPoints = selected;
+  }
   if (mode.quickdraw) {
     spawnPoints = [...spawnPoints];
     for (let i = spawnPoints.length - 1; i > 0; i--) {
