@@ -55,6 +55,17 @@ s=step(s,{}, {block:true,aimX:-1});assert.equal(s.fighters.b.alive,false,'holdin
 s=duel();bullet(s,s.fighters.b.x+20,-8);s=step(s,{}, {block:true,aimX:-1});
 assert.equal(s.fighters.b.alive,false,'hat does not protect the back');
 
+// A brim shot is outside the hurtbox, emits once, and does not spend the guard.
+s=duel();bullet(s,s.fighters.b.x-24,8);s.projectiles[0].y=s.fighters.b.y-38;
+s=step(s);assert.ok(s.events.some(e=>e.type==='hatNearMiss'&&e.id==='b'));
+assert.equal(s.fighters.b.alive,true);assert.equal(s.fighters.b.hp,100);
+assert.equal(s.fighters.b.hatOff,true);assert.equal(s.fighters.b.hatCooldown,0);
+s=step(s);assert.ok(!s.events.some(e=>e.type==='hatNearMiss'),'one hat cannot fly off twice');
+s=step(s,{}, {block:true,aimX:-1});assert.equal(s.fighters.b.hatOff,false,'guard produces a spare hat');
+assert.ok(s.fighters.b.hatFrames>0,'losing the hat does not disable defense');
+s.fighters.a.hatOff=true;s.phase='roundEnd';s.roundEndTimer=1;s=step(s);
+assert.equal(s.fighters.a.hatOff,false,'new round replaces lost hats');
+
 s=duel();const p=structuredClone(s.fighters.a);
 for(const controls of [{shoot:true,aimX:-1},{},{force:true},{block:true},{right:true,jump:true},{}]){
   predictFighterStep(p,input(controls),s.levelIndex,s.modeId,structuredClone(s.arena));s=step(s,controls);

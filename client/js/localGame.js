@@ -33,6 +33,7 @@ export class LocalGame {
 
   stop() {
     this.running = false;
+    this.audio?.update(null);
   }
 
   _frame(now) {

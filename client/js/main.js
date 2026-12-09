@@ -295,6 +295,7 @@ function startOnlineMatch() {
 }
 
 function stopOnlineLoop() {
+  audio.update(null);
   if (onlineLoop) cancelAnimationFrame(onlineLoop);
   onlineLoop = null;
   releaseInputs = null;

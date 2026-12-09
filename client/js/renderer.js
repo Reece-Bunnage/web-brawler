@@ -209,6 +209,10 @@ export class Renderer {
   // one-shot visual effects.
   addEvent(ev) {
     switch (ev.type) {
+      case 'hatNearMiss':
+        this.effects.push({ ...ev, type: 'flyingHat', age: 0, life: 75 });
+        this.effects.push({ type: 'combatCue', text: 'CLOSE SHAVE!', color: '#ffe1a0', x: ev.x, y: ev.y - 25, age: 0, life: 36 });
+        break;
       case 'bulletDeflect':
         this.effects.push({type:'combatCue',text:'HAT TRICK!',color:'#ffe1a0',x:ev.x,y:ev.y-36,age:0,life:36});
         this.effects.push({type:'clash',x:ev.x,y:ev.y,age:0,life:10});this.addShake(3);break;
@@ -336,6 +340,7 @@ export class Renderer {
     if (state.phase === 'countdown' && this._lastPhase !== 'countdown') {
       this.ragdolls.clear();
       this._figState.clear();
+      this.effects = this.effects.filter(e => e.type !== 'flyingHat');
     }
     this._lastPhase = state.phase;
 
@@ -358,6 +363,7 @@ export class Renderer {
     this.camera.applyTransform(ctx);
     this.drawGlows(level);
     this.drawStage(level);
+    if (state.modeId === 'quickdraw') this.drawWesternDetails(state);
     this.drawHazards(level, state.tick ?? 0);
     for (const drop of state.drops ?? []) this.drawDrop(drop, state.tick ?? 0);
     this.stepAndDrawRagdolls(level);
@@ -728,6 +734,49 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawCowboyHat(color) {
+    const { ctx } = this;
+    ctx.fillStyle = '#59371f';ctx.fillRect(-17, -2, 34, 5);ctx.fillRect(-10, -12, 20, 11);
+    ctx.fillStyle = color;ctx.fillRect(-10, -4, 20, 3);
+  }
+
+  drawWesternDetails(state) {
+    const { ctx } = this;
+    const fighters = Object.values(state.fighters);
+    const topScore = Math.max(0, ...fighters.map(f => f.roundWins ?? 0));
+    const leaders = topScore > 0 ? fighters.filter(f => f.roundWins === topScore) : [];
+    // Tied leaders rotate together on every screen; nobody is singled out arbitrarily.
+    const leader = leaders.length ? leaders[Math.floor(state.tick / 180) % leaders.length] : null;
+    ctx.save();ctx.translate(1210, 596);
+    ctx.fillStyle = '#352317';ctx.fillRect(-4, -4, 108, 126);
+    ctx.fillStyle = '#ddbe80';ctx.fillRect(0, 0, 100, 118);
+    ctx.textAlign = 'center';ctx.fillStyle = '#392519';ctx.font = 'bold 17px Georgia';ctx.fillText('WANTED', 50, 20);
+    ctx.font = '10px Georgia';ctx.fillText(leaders.length > 1 ? 'JOINT LEADERS' : 'FASTEST IN TOWN', 50, 33);
+    if (leader) {
+      ctx.strokeStyle = leader.color;ctx.lineWidth = 4;
+      ctx.beginPath();ctx.arc(50, 54, 8, 0, Math.PI * 2);ctx.stroke();line(ctx, 50, 62, 50, 78);
+      ctx.save();ctx.translate(50, 44);this.drawCowboyHat(leader.color);ctx.restore();
+      ctx.fillStyle = '#392519';ctx.font = 'bold 12px Georgia';
+      ctx.fillText(leader.name || 'Cowboy', 50, 96, 90);
+      ctx.font = '10px Georgia';ctx.fillText(`${topScore} ROUND${topScore === 1 ? '' : 'S'} WON`, 50, 110);
+    } else {
+      ctx.font = '30px Georgia';ctx.fillText('?', 50, 73);
+      ctx.font = '11px Georgia';ctx.fillText('YOUR FACE HERE', 50, 102);
+    }
+    ctx.restore();
+    // Tick-driven scenery is identical online, with no colliders or combat effects.
+    const cycle = (state.tick + state.roundNumber * 137) % 900;
+    if (cycle > 420) return;
+    const x = -60 + cycle * 4.5;
+    ctx.save();ctx.translate(x, 762 - Math.abs(Math.sin(cycle * 0.045)) * 7);
+    ctx.rotate(cycle * 0.12);ctx.strokeStyle = '#a57c43';ctx.lineWidth = 2;ctx.globalAlpha = 0.8;
+    for (let i = 0; i < 7; i++) {
+      ctx.rotate(Math.PI / 7);ctx.beginPath();ctx.ellipse(0, 0, 19, 11, 0, 0, Math.PI * 2);ctx.stroke();
+      line(ctx, -21, 3, 22, -4);
+    }
+    ctx.restore();
+  }
+
   drawHazards(level, tick) {
     const { ctx } = this;
     for (const h of level.hazards ?? []) {
@@ -996,7 +1045,7 @@ export class Renderer {
     // HP bar + name above the head.
     if (f.weaponId === 'revolver') {
       ctx.save();ctx.translate(f.x,f.y-35);ctx.fillStyle='#59371f';
-      ctx.fillRect(-17,-2,34,5);ctx.fillRect(-10,-12,20,11);ctx.fillStyle=f.color;ctx.fillRect(-10,-4,20,3);
+      if (!f.hatOff) this.drawCowboyHat(f.color);
       if(f.hatFrames>0){const angle=f.facing>0?0:Math.PI;ctx.strokeStyle='#ffe3a0';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,25,36,angle-1.2,angle+1.2);ctx.stroke();}
       ctx.restore();
     }
@@ -1468,6 +1517,11 @@ export class Renderer {
     for (const e of this.effects) {
       const t = e.age / e.life;
       switch (e.type) {
+        case 'flyingHat': {
+          ctx.save();ctx.globalAlpha = Math.min(1, (1 - t) * 4);
+          ctx.translate(e.x + e.dir * e.age * 2.8, e.y - e.age * 3 + e.age * e.age * 0.065);
+          ctx.rotate(e.dir * e.age * 0.13);this.drawCowboyHat(e.color);ctx.restore();break;
+        }
         case 'forceWave': {
           ctx.save();ctx.globalAlpha = 1 - t;ctx.strokeStyle = '#a4eaff';ctx.lineWidth = 4 * (1 - t) + 1;
           const radius = Math.max(4, e.radius * (e.power === 'pull' ? 1 - t : t));

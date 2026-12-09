@@ -187,7 +187,13 @@ holding it gives no permanent shield. Deflected bullets take your color and
 award you the elimination. Reloading leaves you unable to shoot or deflect.
 First to five rounds wins, with a sepia slow-motion final elimination.
 
-The complete agreed design and extra ideas are saved in [HIGH_NOON_PLAN.md](HIGH_NOON_PLAN.md).
+Near misses can knock your hat off with a **CLOSE SHAVE!** cue. Losing a hat is
+cosmetic; your next deflection produces a spare. A saloon piano plays before
+the signal and cuts at **DRAW!**, with boots and cocking sounds in the blackout.
+The sheriff's wanted poster tracks the round leader (rotating tied leaders),
+and occasional tumbleweeds roll through town.
+
+The complete agreed design and remaining ideas are saved in [HIGH_NOON_PLAN.md](HIGH_NOON_PLAN.md).
 
 Online room chat works in the lobby and during matches: press **Enter** (or
 click **Chat**) to type, **Enter** to send, and **Esc** to cancel. Controls pause

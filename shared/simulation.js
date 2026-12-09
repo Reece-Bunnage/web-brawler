@@ -261,6 +261,7 @@ function resetFighterCombatState(f) {
   f.reloadFrames = 0;
   f.hatFrames = 0;
   f.hatCooldown = 0;
+  f.hatOff = false;
   f.blocking = false;
   f.blockFrames = 0;
   f.blockCooldown = 0;
@@ -500,6 +501,7 @@ function stepQuickdraw(state, fighter, input) {
   }
   if (pressed(input, fighter.prevInput, 'block') && !fighter.hatCooldown) {
     fighter.hatFrames = QUICKDRAW.hatFrames;
+    fighter.hatOff = false; // A spare hat keeps the cosmetic near miss from disabling defense.
     fighter.hatCooldown = QUICKDRAW.hatCooldown;
     state.events.push({type:'hatFlick',id:fighter.id,x:fighter.x,y:fighter.y});
   }
@@ -1093,6 +1095,16 @@ function stepProjectiles(state) {
           p.y = victim.y + victim.aimY * QUICKDRAW.hatRadius;
           state.events.push({type:'bulletDeflect',id:victim.id,x:p.x,y:p.y});
           break;
+        }
+        // The hat sits above the hurtbox: clipping its brim is cosmetic only.
+        if (p.weaponId === 'revolver' && !victim.hatOff && !p.hatMisses?.includes(victim.id)
+          && Math.abs(p.x - victim.x) < 20
+          && p.y < victim.y - FIGHTER_HURTBOX.h / 2
+          && p.y > victim.y - 49) {
+          victim.hatOff = true;
+          (p.hatMisses ??= []).push(victim.id);
+          state.events.push({ type: 'hatNearMiss', id: victim.id, x: victim.x,
+            y: victim.y - 35, dir: Math.sign(p.vx) || 1, color: victim.color });
         }
         if (!pointInFighter(p.x, p.y, victim)) continue;
         if (weapon.explosive) {

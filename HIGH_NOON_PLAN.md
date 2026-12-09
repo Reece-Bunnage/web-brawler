@@ -18,13 +18,18 @@ Saved from the December 9, 2026 discussion. Keep this roadmap when extending the
   Multiple approaches to high ground; no unbeatable rooftop camping spot.
 - Dramatic tumbling eliminations and a brief sepia slow-motion final elimination.
 
-## Extra ideas to preserve for later
+## Implemented atmosphere extras
 
 - Hats fly off on narrowly dodged shots (cosmetic, distinct from hat deflections).
+  They stay off until the next hat flick or round; defense always works.
 - A lively saloon piano track cuts out exactly at “DRAW!”.
 - Wanted posters show the current leader.
+  Round wins determine the leader; tied leaders rotate on the poster.
 - Occasional tumbleweeds cross the street during tense standoffs.
 - Expand the blackout atmosphere with boot sounds and more revolver-cocking cues.
+
+## Future playtesting roadmap
+
 - More maps or weapons only after the core movement, fair spawns, readable
   projectiles and satisfying hat deflections have been playtested.
 

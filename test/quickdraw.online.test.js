@@ -19,7 +19,7 @@ try{
   for(const c of clients)send(c,'READY',{ready:true});await wait(()=>clients[0].lobby.players.every(p=>p.ready));
   send(clients[0],'START_MATCH');await wait(()=>clients.every(c=>c.snaps.length));
   const first=clients[0].snaps[0];assert.equal(first.phase,'countdown');assert.equal(LEVELS[first.levelIndex].tag,'western');
-  for(const c of clients){assert.deepEqual(c.snaps[0].fighters.map(f=>[f.id,f.x,f.y]),first.fighters.map(f=>[f.id,f.x,f.y]));assert.deepEqual(c.snaps[0].quickdraw,first.quickdraw);}
+  for(const c of clients){assert.deepEqual(c.snaps[0].fighters.map(f=>[f.id,f.x,f.y]),first.fighters.map(f=>[f.id,f.x,f.y]));assert.deepEqual(c.snaps[0].quickdraw,first.quickdraw);assert.ok(c.snaps[0].fighters.every(f=>f.hatOff===false),'authoritative cosmetic hat state is broadcast');}
   await wait(()=>clients.every(c=>c.snaps.at(-1).phase==='playing'));
   const a=clients[0],b=clients[1];
   send(a,'INPUT',{seq:a.seq++,input:{shoot:true,aimY:-1}});

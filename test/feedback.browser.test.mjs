@@ -132,7 +132,10 @@ try {
     const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';westernGrid.append(c);
     const r=new Renderer(c);r.playerLabels={cow0:'YOU'};
     if(phase==='reveal')s.countdownTimer=s.quickdraw.revealAt-QUICKDRAW.revealFrames;
-    if(phase==='playing'||phase==='finish'){s.phase='playing';s.tick=500;s.quickdraw.drawTick=0;s.fighters.cow0.hatFrames=5;s.fighters.cow1.reloadFrames=60;
+    s.fighters.cow0.roundWins=2;s.fighters.cow1.roundWins=1;
+    if(phase==='playing'||phase==='finish'){s.phase='playing';s.tick=1000;s.quickdraw.drawTick=0;s.fighters.cow0.hatFrames=5;s.fighters.cow1.reloadFrames=60;
+      s.fighters.cow2.hatOff=true;
+      r.addEvent({type:'hatNearMiss',id:'cow2',x:s.fighters.cow2.x,y:s.fighters.cow2.y-35,color:s.fighters.cow2.color,dir:1});
       s.projectiles=[{id:1,ownerId:'cow0',weaponId:'revolver',x:800,y:560,vx:8,vy:0},{id:2,ownerId:'cow1',weaponId:'revolver',x:1180,y:660,vx:-8,vy:0,deflections:1}];}
     r.draw(s);
     if(phase==='blind'){const pixel=r.ctx.getImageData(20,20,1,1).data;check(pixel[0]<10&&pixel[1]<10&&pixel[2]<10,'Blackout leaked world or HUD');}
@@ -143,6 +146,14 @@ try {
     }
     const snap={...s,fighters:Object.values(s.fighters)};
     check(interpolateSnapshots(snap,snap,0.5).quickdraw.total===s.quickdraw.total,'Online blackout metadata lost');
+    if(phase==='playing'){
+      check(interpolateSnapshots(snap,snap,0.5).fighters.cow2.hatOff,'Lost hat missing online');
+      check(r.effects.some(e=>e.type==='flyingHat'),'Near miss did not animate');
+      const probe=new Renderer(document.createElement('canvas'));
+      probe.addEvent({type:'hatNearMiss',x:600,y:400,dir:1,color:'#ffcc00'});
+      for(let i=0;i<80;i++)probe.drawEffects();
+      check(!probe.effects.some(e=>e.type==='flyingHat'),'Flying hat did not expire');
+    }
   }
   const survivalGrid=document.createElement('div');
   survivalGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(survivalGrid);
@@ -269,16 +280,17 @@ try {
   const cues=[{type:'saberBlock',parry:false},{type:'saberBlock',parry:true},{type:'saberClash'},
     {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberSwing'},{type:'saberThrow'},{type:'saberCatch'},
     {type:'forceWindup'},{type:'forceCast',power:'pull'},{type:'forceCast',power:'push'},
-    {type:'shot',weaponId:'revolver'},{type:'hatFlick'},{type:'bulletDeflect'},{type:'reload'},{type:'reloadDone'},
+    {type:'shot',weaponId:'revolver'},{type:'hatFlick'},{type:'hatNearMiss'},{type:'bulletDeflect'},{type:'reload'},{type:'reloadDone'},
     {type:'saberSwing',weaponId:'katana'},{type:'saberClash',weaponId:'katana'},
     {type:'saberBlock',weaponId:'katana',parry:false}];
   const samples=[];
-  const isWestern=cue=>cue.weaponId==='revolver'||['hatFlick','bulletDeflect','reload','reloadDone'].includes(cue.type);
-  for(const cue of [...cues,{type:'muted'},{type:'crowd'},{type:'westernCrowd'}]){
+  const isWestern=cue=>cue.weaponId==='revolver'||['hatFlick','hatNearMiss','bulletDeflect','reload','reloadDone'].includes(cue.type);
+  for(const cue of [...cues,{type:'muted'},{type:'crowd'},{type:'westernCrowd'},{type:'westernAtmosphere'}]){
     const audio=new AudioManager();audio.muted=false;audio.volume=0.5;audio.unlock();
     if(cue.type==='muted'){audio.setMuted(true);audio.addEvent(cues[1]);}
     else if(cue.type==='crowd'){for(let i=0;i<8;i++){audio.addEvent({type:'saberSwing'});for(const event of cues.filter(c=>!isWestern(c)))audio.addEvent(event);}}
     else if(cue.type==='westernCrowd'){for(let i=0;i<8;i++)for(const event of cues.filter(isWestern))audio.addEvent(event);}
+    else if(cue.type==='westernAtmosphere')audio.update(createInitialState([{id:'a'},{id:'b'}],7,null,'quickdraw'));
     else audio.addEvent(cue);
     const buffer=await audio.ctx.startRendering(), data=buffer.getChannelData(0);
     let energy=0,peak=0;for(const value of data){check(Number.isFinite(value),'Nonfinite audio');energy+=value*value;peak=Math.max(peak,Math.abs(value));}
@@ -287,6 +299,26 @@ try {
     samples.push({cue:cue.type,parry:cue.parry,energy:Math.round(energy*1000)/1000,peak:Math.round(peak*1000)/1000});
     audio.setMuted(false); // restore user preference after the mute check
   }
+  // Render across the exact cutoff and verify the piano has no audible tail.
+  const pianoAudio=new AudioManager();pianoAudio.muted=false;pianoAudio.unlock();
+  const pianoState=createInitialState([{id:'a'},{id:'b'}],7,null,'quickdraw');
+  pianoAudio._updateWesternMusic(pianoState);
+  check(pianoAudio._piano.voices.size>0,'Piano never started');
+  const paused=pianoAudio.ctx.suspend(0.2), renderedPiano=pianoAudio.ctx.startRendering();
+  await paused;pianoAudio._updateWesternMusic({...pianoState,phase:'playing'});
+  check(pianoAudio._piano===null,'Piano survived DRAW');
+  await OfflineAudioContext.prototype.resume.call(pianoAudio.ctx);
+  const pianoBuffer=await renderedPiano, pianoData=pianoBuffer.getChannelData(0);
+  check(pianoData.slice(0,8000).some(v=>Math.abs(v)>0.001),'Piano is silent');
+  check(pianoData.slice(14000).every(v=>Math.abs(v)<1e-8),'Piano rings after DRAW');
+  pianoAudio._updateWesternMusic(pianoState);pianoAudio.setMuted(true);
+  check(pianoAudio._piano===null,'Muting leaves piano active');
+  pianoAudio.setMuted(false);
+  pianoAudio.addEvent({type:'roundStart',quickdraw:true,round:pianoState.roundNumber});
+  pianoAudio._updateWesternMusic(pianoState);
+  check(pianoAudio._piano===null,'Stale online countdown restarted piano after DRAW');
+  pianoAudio.update(null);pianoAudio._updateWesternMusic(pianoState);
+  check(pianoAudio._piano!==null,'New match could not restart piano');pianoAudio.update(null);
   window.AudioContext=NativeContext;
   const result=document.createElement('pre');result.style.whiteSpace='pre-wrap';result.textContent='Canvas, snapshot, and offline audio checks passed. '+JSON.stringify(samples);document.body.append(result);
   document.body.dataset.result='passed';

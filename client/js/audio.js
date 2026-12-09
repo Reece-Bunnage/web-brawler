@@ -24,6 +24,8 @@ export class AudioManager {
     this._lastPlay = new Map(); // throttle key → ctx time
     this._whine = null;         // active sniper-charge oscillator
     this._lastCountSec = null;  // last countdown second beeped
+    this._piano = null;
+    this._westernBootStep = null;
 
     // Restore saved preferences.
     try {
@@ -45,7 +47,7 @@ export class AudioManager {
       // Eight simultaneous swings can stack sharply: a limiter preserves the
       // identity of each cue without letting crowded exchanges clip.
       const limiter = this.ctx.createDynamicsCompressor();
-      limiter.threshold.value = -12;
+      limiter.threshold.value = -14;
       limiter.knee.value = 12;
       limiter.ratio.value = 8;
       limiter.attack.value = 0.003;
@@ -58,6 +60,7 @@ export class AudioManager {
 
   setMuted(muted) {
     this.muted = muted;
+    if (muted) this._stopPiano();
     if (this.master) this.master.gain.value = muted ? 0 : this.volume;
     this._persist();
   }
@@ -110,9 +113,13 @@ export class AudioManager {
       case 'enemySpawn': if (this._throttle('enemySpawn', 0.2)) this._tone({ freq: 180, freqEnd: 100, type: 'triangle', decay: 0.16, gain: 0.14 }); break;
       case 'waveClear': this._roundEnd(); break;
       case 'roundStart':
+        this._stopPiano();
+        if (ev.quickdraw) this._westernDrawRound = ev.round;
         if(ev.quickdraw){this._tone({freq:220,freqEnd:110,type:'triangle',decay:0.4,gain:0.25});this._noise({duration:0.07,type:'highpass',freq:3000,gain:0.2});}
         else this._go();break;
       case 'hatFlick': this._noise({duration:0.09,type:'bandpass',freq:700,freqEnd:1800,gain:0.24});break;
+      case 'hatNearMiss':
+        this._noise({ duration: 0.12, type: 'bandpass', freq: 2400, freqEnd: 700, gain: 0.12 });break;
       case 'bulletDeflect': this._steelClash();break;
       case 'reload': this._tone({freq:180,type:'triangle',decay:0.07,gain:0.16});break;
       case 'reloadDone': this._tone({freq:600,freqEnd:250,type:'square',decay:0.06,gain:0.1});break;
@@ -124,7 +131,9 @@ export class AudioManager {
 
   // Continuous / stateful sounds, driven each rendered frame.
   update(state) {
-    if (!this.ctx || this.muted || !state) { this._stopWhine(); return; }
+    if (!state) { this._westernDrawRound = null;this._lastCountSec = null;this._westernBootStep = null; }
+    if (!this.ctx || this.muted || !state) { this._stopWhine(); this._stopPiano(); return; }
+    this._updateWesternMusic(state);
     this._updateWhine(state);
     this._updateCountdown(state);
   }
@@ -312,6 +321,58 @@ export class AudioManager {
 
   // --- Continuous ------------------------------------------------------------
 
+  _updateWesternMusic(state) {
+    if (state.modeId !== 'quickdraw' || state.phase !== 'countdown') {
+      this._stopPiano();this._westernBootStep = null;return;
+    }
+    // Online events can arrive before the interpolated view reaches DRAW.
+    if (this._westernDrawRound === state.roundNumber) { this._stopPiano();return; }
+    const key = `${state.roundNumber}:${state.quickdraw?.total}`;
+    if (this._piano?.key !== key) {
+      this._stopPiano();
+      const bus = this.ctx.createGain();bus.gain.value = 0.45;bus.connect(this.master);
+      this._piano = { key, bus, voices: new Set(), step: 0, next: this.ctx.currentTime };
+    }
+    const piano = this._piano, now = this.ctx.currentTime;
+    if (now >= piano.next) {
+      // Original honky-tonk phrase, alternating stride bass and jaunty chords.
+      const phrase = [[130.81,261.63,329.63],[392,523.25],[164.81,329.63,392],[440,523.25],
+        [174.61,349.23,440],[523.25,587.33],[196,392,493.88],[493.88,587.33]];
+      for (const freq of phrase[piano.step++ % phrase.length]) this._pianoNote(piano, freq);
+      piano.next = now + 0.185; // Never queue notes across the unpredictable DRAW boundary.
+    }
+    const elapsed = (state.quickdraw?.total ?? state.countdownTimer) - state.countdownTimer;
+    if (elapsed < 60) {
+      const boot = Math.floor(elapsed / 16);
+      if (boot !== this._westernBootStep) {
+        this._westernBootStep = boot;
+        this._noise({ duration: 0.09, type: 'lowpass', freq: 650, gain: 0.13 });
+        this._tone({ freq: 95, freqEnd: 50, type: 'sine', decay: 0.06, gain: 0.1 });
+      }
+    }
+  }
+
+  _pianoNote(piano, freq) {
+    const now = this.ctx.currentTime;
+    for (const [ratio, level] of [[1, 0.11], [2.003, 0.035]]) {
+      const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+      osc.type = 'triangle';osc.frequency.value = freq * ratio;
+      gain.gain.setValueAtTime(level, now);gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+      osc.connect(gain).connect(piano.bus);piano.voices.add(osc);
+      osc.onended = () => { piano.voices.delete(osc);osc.disconnect();gain.disconnect(); };
+      osc.start();osc.stop(now + 0.32);
+    }
+  }
+
+  _stopPiano() {
+    if (!this._piano) return;
+    const piano = this._piano;
+    piano.bus.gain.cancelScheduledValues(this.ctx.currentTime);
+    piano.bus.gain.setValueAtTime(0, this.ctx.currentTime);
+    for (const osc of piano.voices) osc.stop();
+    piano.bus.disconnect();this._piano = null;
+  }
+
   _updateWhine(state) {
     let maxCharge = 0;
     for (const f of Object.values(state.fighters ?? {})) {
@@ -353,6 +414,8 @@ export class AudioManager {
         this._noise({duration:1,type:'bandpass',freq:400,freqEnd:900,q:0.5,gain:0.09});
         this._noise({duration:0.06,type:'highpass',freq:1800,gain:0.18,t:0.25});
         this._tone({freq:350,freqEnd:170,type:'triangle',decay:0.07,gain:0.12,t:0.35});
+        this._noise({duration:0.045,type:'highpass',freq:2300,gain:0.12,t:0.64});
+        this._tone({freq:480,freqEnd:210,type:'triangle',decay:0.055,gain:0.09,t:0.72});
       }
       if(state.phase!=='countdown')this._lastCountSec=null;
       return;
