@@ -91,7 +91,7 @@ MODES.master = {
 
 MODES.blaster = {
   ...MODES.saber,
-  id: 'blaster', name: 'Blaster Mayem', teamEvent: null,
+  id: 'blaster', name: 'Blaster Mayhem', teamEvent: null,
   description: 'FFA with starting blaster rifles and falling lightsabers. Collect a saber, then Tab swaps saber/rifle. R reloads 12 shots; empty rifles auto-reload. Timed saber blocks reflect bolts toward your aim; held guards absorb bolts but drain guard. Three blaster hits defeat a fighter. Local P2 swaps with NumPad 2 and reloads with NumPad 0.',
   weaponSpawns: true, pickups: true, blaster: true, equip: 'blaster',
 };
