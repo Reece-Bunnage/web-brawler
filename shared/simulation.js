@@ -36,7 +36,7 @@ import { JUGGERNAUT } from './juggernaut.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
 import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep,
-  stepIntermission, ENEMIES } from './survival.js';
+  stepIntermission, ENEMIES, chipBossGuard, advanceBossPhase } from './survival.js';
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
@@ -856,7 +856,7 @@ function stepSaberHits(state) {
         blockSwing(state, attacker, victim);
         break; // this swing is spent
       }
-      if (victim.swingFrames > 0) {
+      if (victim.swingFrames > 0 && !ENEMIES[attacker.npcType]?.heavy && !ENEMIES[victim.npcType]?.heavy) {
         clashSabers(state, attacker, victim, weapon);
         break; // this swing is spent
       }
@@ -871,6 +871,7 @@ function stepSaberHits(state) {
 
 // All guards stop the attack. Only a freshly raised guard interrupts movement.
 function blockSwing(state, attacker, blocker, x = (attacker.x + blocker.x) / 2, y = blocker.y + GUN_MOUNT_Y) {
+  if (chipBossGuard(state,blocker,attacker.id)) { attacker.swingFrames=0;return; }
   const duelist = blocker.masterClassId === 'duelist';
   const parry = blocker.blockFrames <= (duelist ? DUELIST_PARRY_WINDOW : PARRY_WINDOW);
   const riposte = duelist && parry;
@@ -880,8 +881,9 @@ function blockSwing(state, attacker, blocker, x = (attacker.x + blocker.x) / 2, 
   }
   attacker.swingFrames = 0;
   if (parry) {
+    chipBossGuard(state,attacker,blocker.id);
     const stun = blocker.weaponId === 'katana' ? STEEL_PARRY_STAGGER_FRAMES : BLOCK_STAGGER_FRAMES;
-    attacker.staggerFrames = stun;
+    attacker.staggerFrames = Math.max(attacker.staggerFrames,stun);
     attacker.flinchFrames = stun;
     attacker.dashFrames = 0;
     attacker.vx = 0;
@@ -1174,6 +1176,10 @@ function stepProjectiles(state) {
     for (let i = 0; i < substeps && !consumed; i++) {
       p.x += p.vx / substeps;
       p.y += p.vy / substeps;
+      const reactor=state.survival?.objective;
+      if(reactor?.type==='reactor'&&state.fighters[p.ownerId]?.isNpc&&Math.abs(p.x-reactor.x)<30&&Math.abs(p.y-reactor.y)<30){
+        reactor.hp=Math.max(0,reactor.hp-weapon.damage);consumed=true;break;
+      }
 
       if (hitsStage(p, getLevel(state))) {
         if (weapon.explosive) explode(state, p, weapon);
@@ -1184,9 +1190,10 @@ function stepProjectiles(state) {
       for (const victim of Object.values(state.fighters)) {
         if (!victim.alive || victim.id === p.ownerId) continue;
         const poseOffset = victim.crouching ? 34 : victim.rollFrames > 0 ? 32 : 0;
-        if (p.weaponId === 'blaster' && sameTeam(state, state.fighters[p.ownerId], victim)) continue;
-        if (p.weaponId === 'blaster' && getMode(state.modeId).blaster
-          && victim.weaponId === 'saber' && (blocksFrom(victim, p.x) || (victim.masterClassId === 'sentinel' && victim.blocking))
+        const blaster=p.weaponId==='blaster'||p.weaponId==='survivalBlaster';
+        if (blaster && sameTeam(state, state.fighters[p.ownerId], victim)) continue;
+        if (blaster && (getMode(state.modeId).blaster||getMode(state.modeId).survival)
+          && (victim.weaponId === 'saber'||victim.weaponId==='katana') && (blocksFrom(victim, p.x) || (victim.masterClassId === 'sentinel' && victim.blocking))
           && Math.hypot(p.x - victim.x, p.y - victim.y - GUN_MOUNT_Y) < 38) {
           const duelist = victim.masterClassId === 'duelist';
           const parry = (victim.masterClassId === 'sentinel' || victim.blockFrames <= (duelist ? DUELIST_PARRY_WINDOW : PARRY_WINDOW)) && (p.deflections ?? 0) < 6;
@@ -1238,7 +1245,7 @@ function stepProjectiles(state) {
             vx: (p.vx / norm) * weapon.knockback * scale,
             vy: (p.vy / norm) * weapon.knockback * scale,
           }, p.weaponId === 'revolver' ? (p.deflections ? 'ricochet' : 'revolver')
-            : p.weaponId === 'blaster' ? (p.deflections ? 'blasterReflect' : 'blaster') : 'combat');
+            : blaster ? (p.deflections ? 'blasterReflect' : 'blaster') : 'combat');
           if (p.weaponId === 'blaster' && !victim.alive && p.deflections && victim.id === p.originalOwnerId) {
             state.events.push({ type: 'returnToSender', id: p.ownerId, x: victim.x, y: victim.y });
           }
@@ -1327,17 +1334,20 @@ function dropThrownWeapon(state, p) {
 function damageFighter(state, victim, damage, attackerId, impulse, cause = 'combat') {
   if (victim.invulnFrames > 0) return; // spawn protection
   if (attackerId && sameTeam(state, state.fighters[attackerId], victim)) return; // no friendly fire
+  if (chipBossGuard(state,victim,attackerId))return;
   const attacker = attackerId ? state.fighters[attackerId] : null;
   if (attacker && attacker.id !== victim.id && cause !== 'blaster' && cause !== 'blasterReflect' && blocksFrom(victim, attacker.x)) {
     blockSwing(state, attacker, victim, victim.x + victim.facing * 20);
     return;
   }
   victim.hp -= damage;
+  if (getMode(state.modeId).survival) advanceBossPhase(state,victim);
   if (getMode(state.modeId).survival && !victim.isNpc) victim.invulnFrames = SURVIVAL.hitInvuln;
   victim.vx += impulse.vx;
   victim.vy += impulse.vy;
   victim.onGround = false;
   victim.flinchFrames = HIT_FLINCH_FRAMES;
+  if(victim.isNpc&&ENEMIES[victim.npcType]?.heavy&&victim.attackWindup>0)victim.flinchFrames=0;
   if (getMode(state.modeId).juggernaut && victim.isJedi && (cause === 'blaster' || cause === 'blasterReflect')) {
     victim.invulnFrames = JUGGERNAUT.boltInvulnFrames;
     victim.flinchFrames = Math.min(victim.flinchFrames, 3);

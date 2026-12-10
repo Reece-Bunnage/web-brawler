@@ -12,11 +12,29 @@ Classic and Melee Only have been removed from the mode menus.
 Saber modes use sci-fi arenas. High Noon rotates between its frontier town and
 train. Gun Game and Hot Potato use the original gun arenas.
 
-**Sword Survival (prototype)** is a cooperative sword mode for **1–8 players
+**Sword Survival** is a cooperative sword mode for **1–8 players
 online**, or two players sharing a keyboard locally. Everyone fights on the
-same team in the **Moonlit Dojo**. Clear five waves of swordsmen, fast flankers
-and armored guards, ending with an elite captain. Enemy numbers grow with the
-wave and team size; enemies enter in warned batches so the arena stays readable.
+same team in the **Moonlit Dojo**, now with balcony routes and a high central
+perch. Enemy numbers grow with wave and team size, with warned entrances across
+the floor and balconies. Guards advance while defending; flankers circle behind
+you. Heavy guards, captains and the commander telegraph attacks that must be
+blocked or dodged: swinging into them does not clash away the strike.
+Balcony troops fire visible blaster bolts that a timed katana block reflects
+toward your aim; a held guard absorbs bolts at a guard cost.
+
+The five-wave run builds through these objectives:
+
+- Wave 1: clear a coordinated assault.
+- Wave 2: protect the reactor while clearing the wave. Losing it ends the run.
+- Wave 3: intercept the marked runner before it channels the upper alarm.
+- Wave 4: defeat the marked captain before its 20-second deadline.
+- Wave 5: defeat a three-phase saber commander and its escort. Break its guard
+  with attacks or perfect parries, then punish the opening. Each health phase
+  restores its guard, speeds up its attacks and calls reinforcements.
+
+Failed alarm or captain objectives call one extra reinforcement group rather
+than ending the run. All objectives, marked targets, boss health and guard
+state are shown in the arena/HUD. Fallen allies still return between waves.
 
 Choose Sword Survival in the local mode menu, or select it in the online lobby
 and ready up. A solo online host can start without a second player. Click/F

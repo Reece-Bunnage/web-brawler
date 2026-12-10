@@ -156,6 +156,8 @@ export class GameServer {
       moveSpeed: f.moveSpeed,
       spawnFrames: f.spawnFrames,
       attackWindup: f.attackWindup,
+      attackAim: f.attackAim, attackAimY: f.attackAimY,
+      bossPhase: f.bossPhase, bossGuard: f.bossGuard, bossGuardMax: f.bossGuardMax,
       alive: f.alive,
       roundWins: f.roundWins,
       kills: f.kills,

@@ -27,7 +27,7 @@
 export const MODES = {
   survival: {
     id: 'survival', name: 'Sword Survival',
-    description: 'Co-op prototype for 1–8 players. Survive five waves of swordsmen, flankers and armored guards. Block and parry with your katana. Fallen allies return between waves; the whole team falling ends the run.',
+    description: 'Co-op for 1–8 players in a vertical dojo. Fight shielded advances, rear flankers and balcony blaster troops. Block heavy strikes and parry bolts. Defend the reactor, stop the alarm runner and beat the captain deadline, then break a three-phase commander. Fallen allies return between waves; a team wipe or reactor loss ends the run.',
     weaponSpawns: false, pickups: false, throwEnabled: false,
     respawn: false, rounds: false, winCondition: 'survival',
     equip: 'katana', levelTag: 'survival', survival: true, minPlayers: 1,

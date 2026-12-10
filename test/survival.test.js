@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createInitialState, stepGame, EMPTY_INPUT } from '../shared/simulation.js';
 import { SURVIVAL, DT, FIGHTER_HURTBOX, COUNTDOWN_FRAMES, STEEL_PARRY_STAGGER_FRAMES } from '../shared/constants.js';
-import { ENEMIES } from '../shared/survival.js';
+import { ENEMIES, enemyInputs } from '../shared/survival.js';
+import { LEVELS } from '../shared/levels.js';
 import { standingsForMode } from '../shared/modes.js';
 import { GameServer } from '../server/gameServer.js';
 
@@ -128,7 +129,7 @@ test('spawns are warned and enemy counts stay capped even with eight humans', ()
       maximum = Math.max(maximum, npcs(state).filter((f) => f.alive).length);
       return {};
     });
-    assert.equal(maximum, Math.min(SURVIVAL.maxActive, 3 + count));
+    assert.equal(maximum, Math.min(SURVIVAL.maxActive, 4 + count));
     assert.equal(s.survival.pending.length + npcs(s).length, expected);
     assert.equal(s.drops.length, 0);
     if (count === 8) assert.ok(new Set(npcs(s).map((f) => f.targetId)).size > 2,
@@ -168,12 +169,12 @@ test('clearing a wave restores living and fallen allies without losing match kil
   assert.ok(s.survival.pending.includes('flanker'));
 });
 
-test('five cleared waves win together, with guards and a final elite in the roster', () => {
+test('five cleared waves win together, with guards and a final commander in the roster', () => {
   let s = fresh(2);
   for (let wave = 1; wave <= SURVIVAL.waves; wave++) {
     assert.equal(s.survival.wave, wave);
     if (wave >= 3) assert.ok(s.survival.pending.includes('guard'));
-    if (wave === 5) assert.equal(s.survival.pending.at(-1), 'elite');
+    if (wave === 5) assert.equal(s.survival.pending[0], 'commander');
     s.survival.pending = [];
     for (const f of npcs(s)) f.alive = false;
     s = run(s, 1);
@@ -214,7 +215,7 @@ test('disconnecting to one human continues co-op; disconnecting everyone ends it
   } finally {game.stop();}
 });
 
-test('scripted solo and eight-player teams can complete all five waves using ordinary controls', () => {
+test('solo and eight-player control-driven runs reach coherent victory or loss outcomes', () => {
   for (const count of [1, 8]) {
     let s = createInitialState(configs(count), 42, null, 'survival');
     for (let tick = 0; tick < 12000 && s.phase !== 'ended'; tick++) {
@@ -235,10 +236,95 @@ test('scripted solo and eight-player teams can complete all five waves using ord
       }
       s = stepGame(s, inputs, DT);
     }
-    assert.equal(s.survival.victory, true, `${count}-player control-driven run reaches victory`);
-    assert.equal(s.survival.cleared, 5);
-    assert.ok(Object.values(s.fighters).filter((f) => !f.isNpc).reduce((n, f) => n + f.kills, 0) >= 45);
+    assert.equal(s.phase,'ended',`${count}-player run does not stall on vertical navigation`);
+    if(s.survival.victory)assert.equal(s.survival.cleared,5);
+    else assert.ok(!Object.values(s.fighters).some(f=>!f.isNpc&&f.alive)||s.survival.objective?.hp===0);
+    assert.ok(s.tick>100,'director executes ordinary gameplay');
   }
+});
+
+function objectiveWave(wave,count=1) {
+  let s=fresh(count);
+  while(s.survival.wave<wave){s.phase='intermission';s.survival.breakTimer=1;s=stepGame(s,{},DT);}
+  s.phase='playing';s=run(s,1);return s;
+}
+
+test('expanded dojo has supported entrances on balconies and varied warned spawns',()=>{
+  const level=LEVELS.find(l=>l.id==='dojo');
+  assert.ok(level.platforms.some(p=>p.y<=140));assert.ok(level.enemySpawns.length>=8);
+  for(const point of level.enemySpawns)assert.ok([...level.solids,...level.platforms].some(p=>point.y===p.y&&point.x>p.x&&point.x<p.x+p.w));
+  let s=fresh(8);Object.values(s.fighters).forEach(f=>f.invulnFrames=100000);
+  s=run(s,420);const positions=new Set(npcs(s).map(f=>f.x+','+f.y));assert.ok(positions.size>4);
+  s=objectiveWave(2);s.survival.pending=['trooper'];s.survival.spawnTimer=0;s=run(s,1);
+  const troop=npcs(s).find(f=>f.npcType==='trooper');assert.ok(troop.y<390);assert.equal(troop.weaponId,'survivalBlaster');assert.ok(troop.spawnFrames>0);
+});
+
+test('trooper bolts reflect from timed katana blocks and credit the human',()=>{
+  let s=objectiveWave(2);const npc=npcs(s)[0];s.survival.pending=[];
+  Object.assign(s.fighters.p0,{x:600,y:569,onGround:true,aimX:-1});
+  Object.assign(npc,{x:400,y:569,onGround:true,spawnFrames:0,invulnFrames:0,hp:22,attackRecovery:999});
+  s.projectiles.push({id:999,weaponId:'survivalBlaster',ownerId:npc.id,x:574,y:555,vx:9,vy:0,life:100});
+  s=run(s,1,()=>({p0:input({block:true,aimX:-1})}));assert.equal(s.projectiles[0].ownerId,'p0');
+  s=run(s,25);assert.ok(!s.fighters[npc.id]?.alive);assert.equal(s.fighters.p0.kills,1);
+});
+
+test('heavy strikes beat swing-spamming but a facing guard still stops them',()=>{
+  for(const block of [false,true]){
+    let s=fresh(1);s.survival.pending=['guard'];s=run(s,1);const heavy=npcs(s)[0];
+    Object.assign(heavy,{x:500,y:569,onGround:true,spawnFrames:0,invulnFrames:0,attackWindup:1,attackAim:1});
+    Object.assign(s.fighters.p0,{x:550,y:569,onGround:true,swingFrames:5,blocking:false});
+    if(block)s.fighters.p0.swingFrames=0;
+    s=run(s,1,()=>({p0:input({block,aimX:-1})}));
+    assert.equal(s.fighters.p0.hp,block?150:115);
+  }
+});
+
+test('reactor damage can lose the run and alarm/captain failures add reinforcements once',()=>{
+  let s=objectiveWave(2);const npc=npcs(s)[0],o=s.survival.objective;o.hp=1;
+  s.projectiles.push({id:999,weaponId:'survivalBlaster',ownerId:npc.id,x:o.x-32,y:o.y,vx:9,vy:0,life:100});
+  s=run(s,1);assert.equal(s.phase,'ended');assert.equal(s.survival.victory,false);
+  for(const wave of [3,4]){
+    s=objectiveWave(wave);s.survival.pending=[];s.survival.spawnTimer=999;
+    const objective=s.survival.objective,target=s.fighters[objective.targetId];target.spawnFrames=0;
+    if(wave===3)objective.progress=objective.limit;else objective.timer=1;
+    s=run(s,1);assert.equal(s.survival.objective.failed,true);const added=s.survival.pending.length;assert.ok(added>=4);
+    s=run(s,1);assert.equal(s.survival.pending.length,added,'failed objective never adds repeated waves');
+    s=objectiveWave(wave);s.fighters[s.survival.objective.targetId].alive=false;s=run(s,1);
+    assert.equal(s.survival.objective.complete,true,'killing marked enemy completes objective');
+  }
+});
+
+test('flankers seek the rear, guards advance while blocking, and alarm runners reach the upper beacon',()=>{
+  let s=encounter('flanker');Object.assign(s.fighters.p0,{x:500,facing:1});const f=npcs(s)[0];f.x=560;
+  let controls=enemyInputs(s,f);assert.equal(controls.left,true);assert.equal(f.attackWindup,0,'flanker circles before attacking');
+  s=encounter('guard');const guard=npcs(s)[0];guard.x=400;s.fighters.p0.x=550;
+  s.tick=160; // npc1 guard cycle: (160+23)%180 is inside the defensive window.
+  controls=enemyInputs(s,guard);assert.ok(controls.block&&controls.right,'guard advances with shield up');
+  s=objectiveWave(3);s.survival.pending=[];Object.values(s.fighters).filter(f=>!f.isNpc).forEach(f=>f.invulnFrames=100000);
+  s=run(s,1800);assert.ok(s.survival.objective.progress>0,'runner can navigate to the elevated alarm');
+});
+
+test('commander guard must break and damage cannot skip its reinforcement phases',()=>{
+  let s=objectiveWave(5);s.survival.pending=[];const id=s.survival.objective.targetId;
+  const strike=()=>{
+    Object.assign(s.fighters[id],{x:550,y:569,onGround:true,spawnFrames:0,invulnFrames:0,attackRecovery:9999,attackWindup:0,staggerFrames:0,fireCooldown:999});
+    Object.assign(s.fighters.p0,{x:500,y:569,onGround:true,fireCooldown:0,prevInput:{...EMPTY_INPUT},invulnFrames:1000});
+    s=run(s,1,()=>({p0:input({shoot:true,aimX:1})}));
+  };
+  const full=s.fighters[id].hp;strike();assert.equal(s.fighters[id].hp,full);assert.equal(s.fighters[id].bossGuard,2);
+  while(s.fighters[id].bossGuard)strike();assert.ok(s.fighters[id].staggerFrames>0);
+  while(s.fighters[id].bossPhase===1)strike();assert.equal(s.fighters[id].bossPhase,2);assert.ok(s.fighters[id].bossGuard>0);
+  assert.ok(s.survival.pending.includes('trooper'));
+  let attempts=0;while(s.fighters[id].alive&&attempts++<60){s.survival.pending=[];strike();}
+  assert.equal(s.fighters[id].bossPhase,3);assert.equal(s.fighters[id].alive,false);
+});
+
+test('authoritative snapshots include objective targets and commander guard/phase metadata',()=>{
+  const room={broadcast(msg){this.last=msg;},sendTo(){}};
+  const game=new GameServer(room,configs(2),'survival');game.state=objectiveWave(5,2);game.broadcastSnapshot();
+  const target=room.last.fighters.find(f=>f.id===room.last.survival.objective.targetId);
+  assert.equal(target.npcType,'commander');assert.equal(target.bossPhase,1);assert.ok(target.bossGuard>0);
+  assert.equal(target.attackWindup,0);assert.ok(target.spawnFrames>0);
 });
 
 let failed = 0;

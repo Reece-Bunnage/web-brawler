@@ -369,6 +369,7 @@ export class Renderer {
     if (level.tag === 'western') this.drawBarrels(level);
     if (level.id === 'frontier-express') this.drawTrainCover(level);
     this.drawHazards(level, state.tick ?? 0);
+    if(state.survival)this.drawSurvivalObjective(state);
     for (const drop of state.drops ?? []) this.drawDrop(drop, state.tick ?? 0);
     this.stepAndDrawRagdolls(level);
     for (const fighter of Object.values(state.fighters)) {
@@ -1167,9 +1168,12 @@ export class Renderer {
     if (f.isNpc && (f.attackWindup > 0 || f.spawnFrames > 0)) {
       ctx.save();ctx.fillStyle = f.spawnFrames > 0 ? '#bdeaff' : '#ffb76d';
       ctx.font = 'bold 13px system-ui';
-      ctx.fillText(f.spawnFrames > 0 ? 'INCOMING' : '! STRIKE', f.x, top - 43);
+      const warning=f.npcType==='trooper'?'AIMING':['guard','elite','commander'].includes(f.npcType)?'HEAVY · BLOCK / DODGE':'! STRIKE';
+      ctx.fillText(f.spawnFrames > 0 ? 'INCOMING' : warning, f.x, top - 43);
       ctx.strokeStyle = ctx.fillStyle;ctx.lineWidth = 2;
-      ctx.beginPath();ctx.arc(f.x, f.y, 38, 0, Math.PI * 2);ctx.stroke();ctx.restore();
+      ctx.beginPath();ctx.arc(f.x, f.y, 38, 0, Math.PI * 2);ctx.stroke();
+      if(f.npcType==='trooper'&&!f.spawnFrames)line(ctx,f.x,f.y-14,f.x+(f.attackAim??f.facing)*100,f.y-14+(f.attackAimY??0)*100);
+      ctx.restore();
     }
     if (f.staggerFrames > 0) {
       ctx.save();
@@ -1570,11 +1574,11 @@ export class Renderer {
       ctx.restore();
     } else {
       // Bullet: short tracer along the velocity.
-      const len = p.weaponId === 'blaster' ? 28 : p.weaponId === 'revolver' ? 22 : Math.min(10, Math.hypot(p.vx, p.vy));
+      const len = ['blaster','survivalBlaster'].includes(p.weaponId) ? 28 : p.weaponId === 'revolver' ? 22 : Math.min(10, Math.hypot(p.vx, p.vy));
       const nx = p.vx / (Math.hypot(p.vx, p.vy) || 1);
       const ny = p.vy / (Math.hypot(p.vx, p.vy) || 1);
-      ctx.strokeStyle = p.weaponId === 'blaster' ? this._bladeColors.get(p.ownerId) ?? this._fighterColors.get(p.ownerId) ?? '#65f5ff' : p.weaponId === 'revolver' ? this._fighterColors.get(p.ownerId) ?? '#ffe08a' : '#ffe08a';
-      if (p.weaponId === 'blaster') { ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=12; }
+      ctx.strokeStyle = ['blaster','survivalBlaster'].includes(p.weaponId) ? this._bladeColors.get(p.ownerId) ?? this._fighterColors.get(p.ownerId) ?? '#65f5ff' : p.weaponId === 'revolver' ? this._fighterColors.get(p.ownerId) ?? '#ffe08a' : '#ffe08a';
+      if (['blaster','survivalBlaster'].includes(p.weaponId)) { ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=12; }
       ctx.lineWidth = p.weaponId === 'revolver' ? 3.5 : 2.5;
       ctx.beginPath();
       ctx.moveTo(p.x - nx * len, p.y - ny * len);
@@ -2069,6 +2073,21 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawSurvivalObjective(state) {
+    const {ctx}=this,o=state.survival.objective;if(!o)return;
+    ctx.save();ctx.textAlign='center';
+    if(o.type==='reactor'||o.type==='alarm'){
+      ctx.fillStyle=o.type==='reactor'?'#1e6c7c':'#7b2855';ctx.fillRect(o.x-28,o.y-30,56,60);
+      ctx.strokeStyle=o.type==='reactor'?'#7ff4ff':'#ff90c9';ctx.lineWidth=3;ctx.strokeRect(o.x-28,o.y-30,56,60);
+      ctx.fillStyle='#ffffff';ctx.font='bold 13px system-ui';ctx.fillText(o.type==='reactor'?'REACTOR':'ALARM',o.x,o.y-42);
+      ctx.fillRect(o.x-18,o.y-18,36,5);ctx.fillRect(o.x-18,o.y+8,36,5);
+    }
+    const target=state.fighters[o.targetId];
+    if(target?.alive){ctx.strokeStyle='#ffd063';ctx.lineWidth=3;ctx.beginPath();ctx.arc(target.x,target.y,46,0,Math.PI*2);ctx.stroke();
+      ctx.fillStyle='#ffda78';ctx.font='bold 14px system-ui';ctx.fillText(o.type==='commander'?`PHASE ${target.bossPhase} · GUARD ${target.bossGuard}/${target.bossGuardMax}`:'PRIORITY TARGET',target.x,target.y-100);}
+    ctx.restore();
+  }
+
   drawSurvivalStatus(state) {
     const { ctx } = this, run = state.survival;
     const remaining = run.pending.length + Object.values(state.fighters).filter((f) => f.isNpc && f.alive).length;
@@ -2079,6 +2098,15 @@ export class Renderer {
     ctx.fillText(`SWORD SURVIVAL · WAVE ${run.wave}/${SURVIVAL.waves}`, STAGE.width / 2, 39);
     ctx.fillStyle = '#e2eaf6';ctx.font = '16px system-ui';
     ctx.fillText(`${remaining} enemies remaining · ${alive} allies standing`, STAGE.width / 2, 61);
+    const o=run.objective;
+    if(o&&o.type!=='clear'){
+      const boss=state.fighters[o.targetId];
+      const text=o.type==='reactor'?`DEFEND REACTOR · ${o.hp}/${o.maxHp} HP`
+        :o.type==='alarm'?o.complete?'ALARM STOPPED':o.failed?'ALARM SOUNDED · REINFORCEMENTS INBOUND':`STOP THE ALARM RUNNER · ${Math.round(o.progress/o.limit*100)}%`
+        :o.type==='captain'?o.complete?'CAPTAIN DEFEATED':o.failed?'DEADLINE MISSED · REINFORCEMENTS INBOUND':`DEFEAT THE MARKED CAPTAIN · ${Math.ceil(o.timer/60)}s`
+        :boss?.alive?`COMMANDER · PHASE ${boss.bossPhase}/3 · ${Math.ceil(boss.hp)}/${boss.maxHp} HP · GUARD ${boss.bossGuard}`:'DEFEAT THE COMMANDER AND ESCORT';
+      ctx.fillStyle='rgba(13,18,30,0.94)';ctx.fillRect(STAGE.width/2-340,78,680,32);ctx.fillStyle='#ffe19c';ctx.font='bold 14px system-ui';ctx.fillText(text,STAGE.width/2,99);
+    }
     if (state.phase === 'intermission') {
       ctx.fillStyle = 'rgba(12,16,26,0.88)';ctx.fillRect(0, STAGE.height / 2 - 55, STAGE.width, 110);
       ctx.fillStyle = '#b6ffca';ctx.font = 'bold 42px system-ui';
@@ -2114,7 +2142,7 @@ export class Renderer {
     ctx.fillStyle = winner ? winner.color : '#ffffff';
     ctx.font = 'bold 72px system-ui';
     ctx.textAlign = 'center';
-    const text = state.survival ? state.survival.victory ? 'TEAM VICTORY!' : 'THE TEAM FELL'
+    const text = state.survival ? state.survival.victory ? 'TEAM VICTORY!' : state.survival.failureReason ?? 'THE TEAM FELL'
       : winner ? `${winner.name} WINS THE MATCH!` : 'DRAW!';
     ctx.fillText(text, STAGE.width / 2, STAGE.height / 2 - 40);
     if (state.survival) {
@@ -2228,6 +2256,7 @@ function drawStaffTrails(ctx, color, sweep) {
 
 function drawGunShape(ctx, weaponId, color = '#cdd3ea', doubleBlade = false) {
   switch (weaponId) {
+    case 'survivalBlaster':
     case 'blaster': {
       ctx.fillStyle='#334657';ctx.fillRect(-9,-5,27,10);ctx.fillRect(-15,-4,8,12);
       ctx.fillStyle='#9daebe';ctx.fillRect(17,-3,19,6);ctx.fillRect(1,4,6,9);

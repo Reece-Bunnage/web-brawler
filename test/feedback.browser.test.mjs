@@ -212,6 +212,20 @@ try {
       check(!probe.effects.some(e=>e.type==='flyingHat'),'Flying hat did not expire');
     }
   }
+  const objectiveGrid=document.createElement('div');objectiveGrid.id='survival-objectives-preview';objectiveGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(objectiveGrid);
+  for(const wave of [2,3,4,5]){
+    let s=createInitialState(Array.from({length:4},(_,i)=>({id:'obj'+i,name:'Ally '+(i+1)})),7,null,'survival');
+    while(s.survival.wave<wave){s.phase='intermission';s.survival.breakTimer=1;s=stepGame(s,{},1/60);}
+    s.phase='playing';s=stepGame(s,{},1/60);s.survival.pending=['trooper','guard','flanker'];s.survival.spawnTimer=0;s=stepGame(s,{},1/60);
+    if(wave===3)s.survival.objective.progress=90;
+    if(wave===4)s.survival.objective.timer=420;
+    if(wave===5){const boss=s.fighters[s.survival.objective.targetId];Object.assign(boss,{x:900,y:569,spawnFrames:0,bossPhase:2,bossGuard:2,attackWindup:24});}
+    const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';objectiveGrid.append(c);
+    const r=new Renderer(c);r.playerLabels={obj0:'YOU'};r.draw(s);
+    const snap={...s,fighters:Object.values(s.fighters)},view=interpolateSnapshots(snap,snap,0.5);
+    check(view.survival.objective.type===s.survival.objective.type,'Objective metadata lost online');
+    if(wave===5)check(view.fighters[s.survival.objective.targetId].bossGuard===2,'Boss guard missing from online display');
+  }
   const survivalGrid=document.createElement('div');
   survivalGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(survivalGrid);
   for(const [count,phase] of [[1,'playing'],[8,'playing'],[2,'intermission'],[8,'ended']]){
@@ -337,7 +351,7 @@ try {
   const cues=[{type:'saberBlock',parry:false},{type:'saberBlock',parry:true},{type:'saberClash'},
     {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberSwing'},{type:'saberThrow'},{type:'saberCatch'},
     {type:'forceWindup'},{type:'forceCast',power:'pull'},{type:'forceCast',power:'push'},
-    {type:'shot',weaponId:'blaster'},{type:'weaponSwap'},
+    {type:'shot',weaponId:'blaster'},{type:'shot',weaponId:'survivalBlaster'},{type:'weaponSwap'},
     {type:'shot',weaponId:'revolver'},{type:'hatFlick'},{type:'hatNearMiss'},{type:'bulletDeflect'},{type:'reload'},{type:'reloadDone'},
     {type:'saberSwing',weaponId:'katana'},{type:'saberClash',weaponId:'katana'},
     {type:'saberBlock',weaponId:'katana',parry:false}];
@@ -466,6 +480,9 @@ try {
   const deathmatchBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#deathmatch-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
   const deathmatchShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:deathmatchBounds.result.value});
   await writeFile(join(scratch,'deathmatch.png'),Buffer.from(deathmatchShot.data,'base64'));
+  const objectivesBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#survival-objectives-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
+  const objectivesShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:objectivesBounds.result.value});
+  await writeFile(join(scratch,'survival-objectives.png'),Buffer.from(objectivesShot.data,'base64'));
   console.log('Feedback Canvas and Web Audio checks passed. Screenshot: '+join(scratch,'feedback.png'));
   console.log(outcome.text.split('Canvas, snapshot, and offline audio checks passed. ')[1]??'');
 } finally {socket?.close();browser?.kill();server.close();}

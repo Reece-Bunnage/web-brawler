@@ -151,6 +151,7 @@ export class AudioManager {
 
   _shot(ev) {
     switch (ev.weaponId) {
+      case 'survivalBlaster':
       case 'blaster':
         this._tone({freq:1100,freqEnd:180,type:'sawtooth',decay:0.12,gain:0.14});break;
       case 'revolver':
