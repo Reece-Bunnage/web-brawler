@@ -167,7 +167,7 @@ export class GameServer {
       forceFrames: f.forceFrames,
       forceAimX: f.forceAimX,
       forceAimY: f.forceAimY,
-      ammo: f.ammo, reloadFrames: f.reloadFrames, hatFrames: f.hatFrames, hatCooldown: f.hatCooldown, hatOff: f.hatOff,
+      ammo: f.ammo, reloadFrames: f.reloadFrames, hatFrames: f.hatFrames, hatCooldown: f.hatCooldown, hatOff: f.hatOff, blasterAmmo: f.blasterAmmo,
       riposteFrames: f.riposteFrames,
       splitSaberOut: f.splitSaberOut,
       respawnTimer: f.respawnTimer,

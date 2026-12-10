@@ -174,6 +174,19 @@ share the address with people you trust, and stop the server when you're done.
 
 ## Modes
 
+**Blaster Mayem** is a Saber Duel FFA variant with falling blaster rifles.
+Everyone starts with a saber. Touch a rifle to gain or refill **12 shots**,
+then press **Tab** to swap weapons (**NumPad 2** for local P2). Click/F fires
+the rifle or swings the saber. Empty rifles automatically switch to saber.
+Three blaster hits eliminate a regular fighter; saber strikes stay lethal.
+With the saber equipped, right-click/E guards: the first 200 ms reflect bolts
+toward your aim, while later blocks absorb bolts and drain guard faster.
+Reflected bolts take your color and award you the kill; eliminating the original
+shooter displays **RETURN TO SENDER!** Rifles cannot block. Saber throws still
+use Q, and you must catch the saber before swapping to a rifle.
+The mode uses Saber Duel arenas, random spread-out FFA spawns, and lobby map
+and round-win settings.
+
 **High Noon · Quickdraw** is a wild-west mode for 2–8 players in **Dustwater
 Gulch**, with street cover, balconies, roofs and a water tower. Each round
 shuffles safe spawns, starts blind, reveals the town, then waits for a random

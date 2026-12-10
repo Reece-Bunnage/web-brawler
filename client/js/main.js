@@ -97,6 +97,7 @@ function showLocalModeSelect() {
 }
 
 function startLocalMatch(modeId, classes = ['sentinel', 'sentinel']) {
+  inputManager.swapEnabled = modeId === 'blaster';
   renderer.playerLabels = { p1: 'P1', p2: 'P2' };
   uiMode = 'match';
   ui.clearUI();
@@ -119,6 +120,7 @@ function startLocalMatch(modeId, classes = ['sentinel', 'sentinel']) {
 }
 
 function showLocalResults(state) {
+  inputManager.swapEnabled = false;
   uiMode = 'results';
   ui.showResults({
     standings: standingsForMode(state.fighters, state.modeId, state.winnerId),
@@ -182,6 +184,7 @@ function renderLobby() {
 }
 
 function startOnlineMatch() {
+  inputManager.swapEnabled = lastLobby?.modeId === 'blaster';
   chat.close();chat.setInMatch(true);
   renderer.playerLabels = { [net.yourId]: 'YOU' };
   uiMode = 'match';
@@ -295,6 +298,7 @@ function startOnlineMatch() {
 }
 
 function stopOnlineLoop() {
+  inputManager.swapEnabled = false;
   audio.update(null);
   if (onlineLoop) cancelAnimationFrame(onlineLoop);
   onlineLoop = null;

@@ -23,6 +23,7 @@ export const DEFAULT_BINDINGS = {
   KeyQ: [0, 'throw'],
   KeyE: [0, 'block'],
   KeyR: [0, 'force'],
+  Tab: [0, 'swap'],
   Digit1: [0, 'emote'],
   // Player 2 (arrow cluster). Up Arrow is jump + aim-up.
   ArrowLeft: [1, 'left'],
@@ -35,10 +36,11 @@ export const DEFAULT_BINDINGS = {
   Semicolon: [1, 'block'],
   Numpad1: [1, 'emote'],
   Numpad0: [1, 'force'],
+  Numpad2: [1, 'swap'],
 };
 
 function emptyKeys() {
-  return { left: false, right: false, up: false, down: false, jump: false, shoot: false, dash: false, throw: false, block: false, emote: false, force: false };
+  return { left: false, right: false, up: false, down: false, jump: false, shoot: false, dash: false, throw: false, block: false, emote: false, force: false, swap: false };
 }
 
 export class InputManager {
@@ -48,6 +50,7 @@ export class InputManager {
     this.mouse = { x: STAGE.width / 2, y: STAGE.height / 2, down: false, block: false };
     this.canvas = null;
     this.suspended = false;
+    this.swapEnabled = false;
     this._onKey = this._onKey.bind(this);
   }
 
@@ -86,6 +89,7 @@ export class InputManager {
       this.reset();return;
     }
     const binding = this.bindings[e.code];
+    if (e.code === 'Tab' && !this.swapEnabled) return;
     if (!binding) return;
     e.preventDefault();
     const down = e.type === 'keydown';
@@ -121,6 +125,7 @@ export class InputManager {
       block: k.block,
       emote: k.emote,
       force: k.force,
+      swap: k.swap,
       aimX: (k.right ? 1 : 0) - (k.left ? 1 : 0),
       aimY: (k.down ? 1 : 0) - (k.up ? 1 : 0),
     };
@@ -143,6 +148,7 @@ export class InputManager {
       block: this.mouse.block || k.block,
       emote: k.emote,
       force: k.force,
+      swap: k.swap,
       aimX: this.mouse.x - selfScreenX,
       aimY: this.mouse.y - selfScreenY,
     };

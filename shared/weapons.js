@@ -103,4 +103,8 @@ WEAPONS.katana = { ...WEAPONS.saber, id: 'katana', name: 'Katana', damage: 60 };
 WEAPONS.revolver = { ...WEAPONS.pistol, id: 'revolver', name: 'Six-shooter',
   modeOnly: true, damage: 100, knockback: 12, fireCooldown: 25,
   projectileSpeed: 8, projectileLife: 160, spread: 0, recoil: 1.1 };
+WEAPONS.blaster = { ...WEAPONS.pistol, id: 'blaster', name: 'Blaster rifle',
+  modeOnly: true, auto: true, fireCooldown: 18, damage: 34, knockback: 3,
+  projectileSpeed: 12, projectileLife: 110, spread: 0, recoil: 0.4, barrel: 34,
+  magazine: 12 };
 export const WEAPON_IDS = Object.keys(WEAPONS).filter((id) => !WEAPONS[id].melee && !WEAPONS[id].modeOnly);

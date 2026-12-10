@@ -38,7 +38,7 @@ import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
-  block: false, emote: false, force: false,
+  block: false, emote: false, force: false, swap: false,
   aimX: 0, aimY: 0,
 });
 
@@ -156,7 +156,7 @@ function resetFightersForRound(state) {
   let spawnPoints = getLevel(state).spawnPoints;
   let list = Object.values(state.fighters);
   assignTeams(state, mode, list);
-  if (mode.id === 'saber' && !state.teamRound) {
+  if ((mode.id === 'saber' || mode.blaster) && !state.teamRound) {
     // Choose from authored safe points, starting randomly and spreading the
     // remaining players away from their nearest opponent (especially in 2–4P).
     const candidates = [...spawnPoints];
@@ -287,6 +287,7 @@ function resetFighterCombatState(f) {
   f.hatFrames = 0;
   f.hatCooldown = 0;
   f.hatOff = false;
+  f.blasterAmmo = 0;
   f.blocking = false;
   f.blockFrames = 0;
   f.blockCooldown = 0;
@@ -457,6 +458,14 @@ function stepFighter(state, fighter, input, mode) {
     return;
   }
   updateAim(fighter, input);
+  if (mode.blaster && pressed(input, fighter.prevInput, 'swap')
+    && fighter.blasterAmmo > 0 && !fighter.saberOut && !fighter.swingFrames && !fighter.flinchFrames) {
+    fighter.weaponId = fighter.weaponId === 'blaster' ? 'saber' : 'blaster';
+    fighter.blocking = false;fighter.blockFrames = 0;
+    fighter.blockNeedsRelease = Boolean(input.block);
+    fighter.fireCooldown = Math.max(fighter.fireCooldown, 12);
+    state.events.push({ type: 'weaponSwap', id: fighter.id, weaponId: fighter.weaponId });
+  }
   if (mode.allMasters && pressed(input, fighter.prevInput, 'force') && !fighter.forceCooldown
     && !fighter.flinchFrames && !fighter.swingFrames && !fighter.dashFrames && !input.block) {
     const power = masterClass(fighter.masterClassId).force;
@@ -850,6 +859,10 @@ function tryFire(state, fighter, input) {
     if (fighter.ammo <= 0 || fighter.reloadFrames) return;
     fighter.ammo--;
   }
+  if (weapon.id === 'blaster') {
+    if (fighter.blasterAmmo <= 0) return;
+    fighter.blasterAmmo--;
+  }
   fighter.fireCooldown = weapon.fireCooldown;
 
   const baseAngle = Math.atan2(fighter.aimY, fighter.aimX);
@@ -875,6 +888,10 @@ function tryFire(state, fighter, input) {
   fighter.vy -= fighter.aimY * weapon.recoil;
 
   state.events.push({ type: 'shot', id: fighter.id, weaponId: weapon.id, x: muzzleX, y: muzzleY });
+  if (weapon.id === 'blaster' && fighter.blasterAmmo === 0) {
+    fighter.weaponId = 'saber';
+    state.events.push({ type: 'weaponSwap', id: fighter.id, weaponId: 'saber' });
+  }
 }
 
 // Charge weapons (sniper): accumulate charge while shoot is held, fire on
@@ -1110,6 +1127,23 @@ function stepProjectiles(state) {
 
       for (const victim of Object.values(state.fighters)) {
         if (!victim.alive || victim.id === p.ownerId) continue;
+        if (p.weaponId === 'blaster' && getMode(state.modeId).blaster
+          && victim.weaponId === 'saber' && blocksFrom(victim, p.x)
+          && Math.hypot(p.x - victim.x, p.y - victim.y - GUN_MOUNT_Y) < 38) {
+          const parry = victim.blockFrames <= PARRY_WINDOW && (p.deflections ?? 0) < 6;
+          state.events.push({ type: 'saberBlock', id: victim.id, parry, x: p.x, y: p.y });
+          if (parry) {
+            p.originalOwnerId ??= p.ownerId;
+            p.ownerId = victim.id;p.deflections = (p.deflections ?? 0) + 1;
+            p.vx = victim.aimX * weapon.projectileSpeed;p.vy = victim.aimY * weapon.projectileSpeed;
+            p.x = victim.x + victim.aimX * 40;
+            p.y = victim.y + GUN_MOUNT_Y + victim.aimY * 40;
+          } else {
+            victim.blockFrames += 15;
+            consumed = true;
+          }
+          break;
+        }
         if (p.weaponId === 'revolver' && victim.hatFrames > 0 && (p.deflections ?? 0) < QUICKDRAW.maxDeflections
           && Math.hypot(p.x - victim.x, p.y - victim.y) < QUICKDRAW.hatRadius
           && (Math.sign(p.x - victim.x) || victim.facing) === victim.facing) {
@@ -1140,7 +1174,11 @@ function stepProjectiles(state) {
           damageFighter(state, victim, Math.round(weapon.damage * scale), p.ownerId, {
             vx: (p.vx / norm) * weapon.knockback * scale,
             vy: (p.vy / norm) * weapon.knockback * scale,
-          }, p.weaponId === 'revolver' ? (p.deflections ? 'ricochet' : 'revolver') : 'combat');
+          }, p.weaponId === 'revolver' ? (p.deflections ? 'ricochet' : 'revolver')
+            : p.weaponId === 'blaster' ? (p.deflections ? 'blasterReflect' : 'blaster') : 'combat');
+          if (p.weaponId === 'blaster' && !victim.alive && p.deflections && victim.id === p.originalOwnerId) {
+            state.events.push({ type: 'returnToSender', id: p.ownerId, x: victim.x, y: victim.y });
+          }
         }
         consumed = true;
         break;
@@ -1227,7 +1265,7 @@ function damageFighter(state, victim, damage, attackerId, impulse, cause = 'comb
   if (victim.invulnFrames > 0) return; // spawn protection
   if (attackerId && sameTeam(state, state.fighters[attackerId], victim)) return; // no friendly fire
   const attacker = attackerId ? state.fighters[attackerId] : null;
-  if (attacker && attacker.id !== victim.id && blocksFrom(victim, attacker.x)) {
+  if (attacker && attacker.id !== victim.id && cause !== 'blaster' && cause !== 'blasterReflect' && blocksFrom(victim, attacker.x)) {
     blockSwing(state, attacker, victim, victim.x + victim.facing * 20);
     return;
   }
@@ -1423,7 +1461,7 @@ function stepWeaponSpawns(state) {
   state.nextSpawnTimer = WEAPON_SPAWN_INTERVAL;
   if (state.drops.length >= WEAPON_SPAWN_MAX) return;
 
-  const weaponId = WEAPON_IDS[Math.floor(nextRandom(state) * WEAPON_IDS.length)];
+  const weaponId = getMode(state.modeId).blaster ? 'blaster' : WEAPON_IDS[Math.floor(nextRandom(state) * WEAPON_IDS.length)];
   const { min, max } = getLevel(state).dropRange;
   const x = min + nextRandom(state) * (max - min);
   state.drops.push({
@@ -1462,6 +1500,13 @@ function checkPickups(state) {
     for (let i = 0; i < state.drops.length; i++) {
       const drop = state.drops[i];
       if (Math.hypot(drop.x - fighter.x, drop.y - fighter.y) > PICKUP_RADIUS) continue;
+      if (getMode(state.modeId).blaster) {
+        if (drop.weaponId !== 'blaster' || fighter.blasterAmmo >= WEAPONS.blaster.magazine) continue;
+        fighter.blasterAmmo = WEAPONS.blaster.magazine;
+        state.drops.splice(i, 1);
+        state.events.push({ type: 'pickup', id: fighter.id, weaponId: 'blaster' });
+        break;
+      }
       // Touching a gun takes it; a held gun is swapped away (vanishes).
       fighter.weaponId = drop.weaponId;
       fighter.fireCooldown = 0;

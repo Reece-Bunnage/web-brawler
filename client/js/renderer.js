@@ -209,6 +209,8 @@ export class Renderer {
   // one-shot visual effects.
   addEvent(ev) {
     switch (ev.type) {
+      case 'returnToSender':
+        this.effects.push({type:'combatCue',text:'RETURN TO SENDER!',color:'#b9faff',x:ev.x,y:ev.y-50,age:0,life:70});break;
       case 'hatNearMiss':
         this.effects.push({ ...ev, type: 'flyingHat', age: 0, life: 75 });
         this.effects.push({ type: 'combatCue', text: 'CLOSE SHAVE!', color: '#ffe1a0', x: ev.x, y: ev.y - 25, age: 0, life: 36 });
@@ -1496,16 +1498,18 @@ export class Renderer {
       ctx.restore();
     } else {
       // Bullet: short tracer along the velocity.
-      const len = p.weaponId === 'revolver' ? 22 : Math.min(10, Math.hypot(p.vx, p.vy));
+      const len = p.weaponId === 'blaster' ? 28 : p.weaponId === 'revolver' ? 22 : Math.min(10, Math.hypot(p.vx, p.vy));
       const nx = p.vx / (Math.hypot(p.vx, p.vy) || 1);
       const ny = p.vy / (Math.hypot(p.vx, p.vy) || 1);
-      ctx.strokeStyle = p.weaponId === 'revolver' ? this._fighterColors.get(p.ownerId) ?? '#ffe08a' : '#ffe08a';
+      ctx.strokeStyle = p.weaponId === 'blaster' ? this._bladeColors.get(p.ownerId) ?? this._fighterColors.get(p.ownerId) ?? '#65f5ff' : p.weaponId === 'revolver' ? this._fighterColors.get(p.ownerId) ?? '#ffe08a' : '#ffe08a';
+      if (p.weaponId === 'blaster') { ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=12; }
       ctx.lineWidth = p.weaponId === 'revolver' ? 3.5 : 2.5;
       ctx.beginPath();
       ctx.moveTo(p.x - nx * len, p.y - ny * len);
       ctx.lineTo(p.x, p.y);
       ctx.stroke();
       if (p.weaponId === 'revolver') {ctx.fillStyle='#fff6d5';ctx.beginPath();ctx.arc(p.x,p.y,2,0,Math.PI*2);ctx.fill();}
+      ctx.shadowBlur = 0;
     }
   }
 
@@ -1714,6 +1718,12 @@ export class Renderer {
     fighters.forEach((f, i) => {
       const x = startX + i * slotW;
       const y = STAGE.height - 74;
+      if (mode.blaster) {
+        ctx.fillStyle='rgba(10,25,40,0.92)';ctx.fillRect(x+8,y-38,slotW-16,34);
+        ctx.fillStyle=f.weaponId==='blaster'?'#89f5ff':'#cdd3ea';ctx.font='bold 11px system-ui';
+        ctx.fillText(f.weaponId==='blaster'?`RIFLE · ${f.blasterAmmo}/12`:`SABER · Rifle ${f.blasterAmmo}/12`,x+14,y-23);
+        ctx.font='10px system-ui';ctx.fillText(`${this.playerLabels[f.id]==='P2'?'Num2':'Tab'} · swap${f.blasterAmmo?'':' · find a rifle'}`,x+14,y-10);
+      }
       if (state.modeId === 'quickdraw') {
         ctx.fillStyle='rgba(40,23,13,0.9)';ctx.fillRect(x+8,y-48,slotW-16,44);
         ctx.fillStyle='#ffe4ad';ctx.font='11px system-ui';
@@ -1918,7 +1928,7 @@ export class Renderer {
 
   drawKillFeed(state) {
     const { ctx } = this;
-    const causes = { revolver:'QUICKDRAW',ricochet:'HAT DEFLECTION',saber: 'SLASH', saberThrow: 'SABER THROW', lava: 'LAVA', saw: 'GRINDER',
+    const causes = { blaster:'BLASTER',blasterReflect:'REFLECTED BOLT',revolver:'QUICKDRAW',ricochet:'HAT DEFLECTION',saber: 'SLASH', saberThrow: 'SABER THROW', lava: 'LAVA', saw: 'GRINDER',
       fall: 'FELL', disconnect: 'LEFT', combat: 'ELIMINATED' };
     const entries = (state.killFeed ?? []).filter((entry) => state.tick - entry.tick < KILL_FEED_FRAMES);
     ctx.save();
@@ -2119,6 +2129,11 @@ function drawStaffTrails(ctx, color, sweep) {
 
 function drawGunShape(ctx, weaponId, color = '#cdd3ea', doubleBlade = false) {
   switch (weaponId) {
+    case 'blaster': {
+      ctx.fillStyle='#334657';ctx.fillRect(-9,-5,27,10);ctx.fillRect(-15,-4,8,12);
+      ctx.fillStyle='#9daebe';ctx.fillRect(17,-3,19,6);ctx.fillRect(1,4,6,9);
+      ctx.fillStyle='#67f0ff';ctx.fillRect(33,-4,5,8);ctx.fillRect(3,-9,10,3);break;
+    }
     case 'katana': {
       ctx.fillStyle = '#302934';ctx.fillRect(-2, -3, 12, 6);
       ctx.fillStyle = '#d5ad65';ctx.fillRect(9, -6, 3, 12);

@@ -89,6 +89,13 @@ MODES.master = {
   minPlayers: 2, maxPlayers: 2, allMasters: true, teamEvent: null,
 };
 
+MODES.blaster = {
+  ...MODES.saber,
+  id: 'blaster', name: 'Blaster Mayem', teamEvent: null,
+  description: 'FFA saber combat with falling blaster rifles. Pick up 12 shots; Tab swaps saber/rifle. Timed saber blocks reflect bolts toward your aim; held guards absorb bolts but drain guard. Three blaster hits defeat a fighter. Empty rifles return you to your saber. Local P2 swaps with NumPad 2.',
+  weaponSpawns: true, pickups: true, blaster: true,
+};
+
 MODES.quickdraw = {
   id: 'quickdraw', name: 'High Noon · Quickdraw',
   description: 'Blind spawns, a random DRAW signal, and one-hit six-shooters. Jump and dash around slow bullets. Right-click/E flicks your hat to deflect one frontal bullet. R reloads.',

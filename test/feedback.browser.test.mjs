@@ -100,6 +100,12 @@ try {
   check(Math.max(...heads)-Math.min(...heads)>=28,'Crouch does not visibly lower the head');
   check(feet.length===8&&feet.every(([x,y])=>Math.abs(x)===10&&y===31),'Crouch feet must stay planted');
   const keys=new InputManager();
+  keys._onKey(new KeyboardEvent('keydown',{code:'Tab'}));check(!keys.getInput(0).swap,'Tab captured outside Blaster Mayem');
+  keys.swapEnabled=true;keys._onKey(new KeyboardEvent('keydown',{code:'Tab'}));
+  check(keys.getInput(0).swap&&keys.getMouseAimInput(0,0).swap,'Tab missing from local or online input');
+  keys._onKey(new KeyboardEvent('keydown',{code:'Numpad2'}));check(keys.getInput(1).swap,'P2 swap missing');
+  keys.reset();check(!keys.getInput(0).swap&&!keys.getInput(1).swap,'Reset left swap held');
+  keys.suspended=true;keys._onKey(new KeyboardEvent('keydown',{code:'Tab'}));check(!keys.getInput(0).swap,'Tab swaps while typing');keys.suspended=false;
   keys._onKey(new KeyboardEvent('keydown',{code:'Digit1'}));
   check(keys.getInput(0).emote&&keys.getMouseAimInput(0,0).emote,'Emote missing from local or online input');
   keys._onKey(new KeyboardEvent('keyup',{code:'Digit1'}));
@@ -126,6 +132,17 @@ try {
     const snap={...s,fighters:Object.values(s.fighters)};
     check(interpolateSnapshots(snap,snap,0.5).fighters.a.masterClassId===id,'Class disappeared in interpolation');
   }
+  const blasterCanvas=document.createElement('canvas');blasterCanvas.id='blaster-preview';blasterCanvas.width=1280;blasterCanvas.height=720;document.body.append(blasterCanvas);
+  const blasterState=createInitialState(Array.from({length:8},(_,i)=>({id:'b'+i,name:'Blaster '+(i+1)})),7,null,'blaster',{map:'outpost'});
+  blasterState.phase='playing';blasterState.tick=90;
+  Object.values(blasterState.fighters).forEach((f,i)=>{f.blasterAmmo=i?12:0;if(i%2)f.weaponId='blaster';});
+  blasterState.fighters.b2.blocking=true;blasterState.fighters.b2.blockFrames=3;
+  blasterState.drops=[{id:50,weaponId:'blaster',x:550,y:220,landed:false},{id:51,weaponId:'blaster',x:850,y:420,landed:true}];
+  blasterState.projectiles=[{id:52,weaponId:'blaster',ownerId:'b1',x:650,y:500,vx:12,vy:0},{id:53,weaponId:'blaster',ownerId:'b2',x:750,y:460,vx:-12,vy:-3,deflections:1}];
+  const br=new Renderer(blasterCanvas);br.playerLabels={b0:'YOU'};br.addEvent({type:'returnToSender',x:720,y:400});br.draw(blasterState);
+  const blasterSnap={...blasterState,fighters:Object.values(blasterState.fighters)};
+  check(interpolateSnapshots(blasterSnap,blasterSnap,0.5).fighters.b1.blasterAmmo===12,'Rifle ammo lost in interpolation');
+  check(br.ctx.shadowBlur===0,'Bolt glow leaked into other drawing');
   const westernGrid=document.createElement('div');westernGrid.id='western-preview';westernGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(westernGrid);
   for(const phase of ['blind','reveal','playing','finish']){
     const s=createInitialState(Array.from({length:8},(_,i)=>({id:'cow'+i,name:'Cowboy '+(i+1)})),7,null,'quickdraw');
@@ -280,6 +297,7 @@ try {
   const cues=[{type:'saberBlock',parry:false},{type:'saberBlock',parry:true},{type:'saberClash'},
     {type:'guardBreak'},{type:'hit',cause:'saber'},{type:'saberSwing'},{type:'saberThrow'},{type:'saberCatch'},
     {type:'forceWindup'},{type:'forceCast',power:'pull'},{type:'forceCast',power:'push'},
+    {type:'shot',weaponId:'blaster'},{type:'weaponSwap'},
     {type:'shot',weaponId:'revolver'},{type:'hatFlick'},{type:'hatNearMiss'},{type:'bulletDeflect'},{type:'reload'},{type:'reloadDone'},
     {type:'saberSwing',weaponId:'katana'},{type:'saberClash',weaponId:'katana'},
     {type:'saberBlock',weaponId:'katana',parry:false}];
@@ -379,6 +397,9 @@ try {
   const westernBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#western-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
   const westernShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:westernBounds.result.value});
   await writeFile(join(scratch,'western.png'),Buffer.from(westernShot.data,'base64'));
+  const blasterBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#blaster-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
+  const blasterShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:blasterBounds.result.value});
+  await writeFile(join(scratch,'blaster.png'),Buffer.from(blasterShot.data,'base64'));
   console.log('Feedback Canvas and Web Audio checks passed. Screenshot: '+join(scratch,'feedback.png'));
   console.log(outcome.text.split('Canvas, snapshot, and offline audio checks passed. ')[1]??'');
 } finally {socket?.close();browser?.kill();server.close();}

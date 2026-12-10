@@ -120,6 +120,7 @@ export class AudioManager {
       case 'hatFlick': this._noise({duration:0.09,type:'bandpass',freq:700,freqEnd:1800,gain:0.24});break;
       case 'hatNearMiss':
         this._noise({ duration: 0.12, type: 'bandpass', freq: 2400, freqEnd: 700, gain: 0.12 });break;
+      case 'weaponSwap': this._tone({freq:350,freqEnd:550,type:'triangle',decay:0.06,gain:0.08});break;
       case 'bulletDeflect': this._steelClash();break;
       case 'reload': this._tone({freq:180,type:'triangle',decay:0.07,gain:0.16});break;
       case 'reloadDone': this._tone({freq:600,freqEnd:250,type:'square',decay:0.06,gain:0.1});break;
@@ -142,6 +143,8 @@ export class AudioManager {
 
   _shot(ev) {
     switch (ev.weaponId) {
+      case 'blaster':
+        this._tone({freq:1100,freqEnd:180,type:'sawtooth',decay:0.12,gain:0.14});break;
       case 'revolver':
         this._noise({duration:0.12,type:'highpass',freq:2000,gain:0.3});
         this._tone({freq:180,freqEnd:55,type:'triangle',decay:0.18,gain:0.3});break;
