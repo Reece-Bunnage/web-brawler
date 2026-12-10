@@ -92,15 +92,15 @@ MODES.master = {
 MODES.blaster = {
   ...MODES.saber,
   id: 'blaster', name: 'Blaster Mayem', teamEvent: null,
-  description: 'FFA saber combat with falling blaster rifles. Pick up 12 shots; Tab swaps saber/rifle. Timed saber blocks reflect bolts toward your aim; held guards absorb bolts but drain guard. Three blaster hits defeat a fighter. Empty rifles return you to your saber. Local P2 swaps with NumPad 2.',
-  weaponSpawns: true, pickups: true, blaster: true,
+  description: 'FFA with starting blaster rifles and falling lightsabers. Collect a saber, then Tab swaps saber/rifle. R reloads 12 shots; empty rifles auto-reload. Timed saber blocks reflect bolts toward your aim; held guards absorb bolts but drain guard. Three blaster hits defeat a fighter. Local P2 swaps with NumPad 2 and reloads with NumPad 0.',
+  weaponSpawns: true, pickups: true, blaster: true, equip: 'blaster',
 };
 
 MODES.juggernaut = {
   ...MODES.blaster,
   id: 'juggernaut', name: 'Jedi Juggernaut', juggernaut: true,
-  description: 'One rotating Jedi faces a blaster squad. The Jedi has a saber, bolt-reflecting parries and health scaled to squad size. Troopers get rifles with unlimited 12-shot magazines: R reloads; empty rifles auto-reload. No weapon swapping or friendly fire. Every player gets a Jedi turn before anyone repeats. Local P2 reloads with NumPad 0.',
-  weaponSpawns: false, pickups: false,
+  description: 'One rotating Jedi faces a blaster squad. Jedi classes cycle Duelist (Pull), Twinblade (Leap), Sentinel (Push), with class passives and Force powers on R. Boosted health and brief protection after bolt hits resist focus fire. Troopers get unlimited 12-shot magazines: R reloads; empty rifles auto-reload. No swapping or friendly fire. Everyone gets a Jedi turn before repeats. Local P2 uses NumPad 0 for powers/reload.',
+  weaponSpawns: false, pickups: false, equip: 'saber',
 };
 
 MODES.quickdraw = {

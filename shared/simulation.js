@@ -31,6 +31,7 @@ import { masterClass, hasStaff, RIPOSTE_READY_FRAMES, DUELIST_PARRY_WINDOW,
   FORCE_CONE_DOT, FORCE_GUARD_FACTOR, FORCE_LIFT } from './masterClasses.js';
 import { getMode } from './modes.js';
 import { QUICKDRAW } from './quickdraw.js';
+import { JUGGERNAUT } from './juggernaut.js';
 import { arenaLevel, createArena, stepArena, breakArenaCrystals, isOnIce } from './arenas.js';
 import { emptyRoundStats, recordSaberFeedback, roundHighlightsFor } from './feedback.js';
 import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep,
@@ -216,7 +217,9 @@ function resetFightersForRound(state) {
     resetFighterCombatState(f);
     // Gun game hands you your ladder rung, saber duel its saber; else fists.
     f.weaponId = mode.ladder ? mode.ladder[f.ladderLevel] : (mode.equip ?? null);
+    if (mode.blaster && !mode.juggernaut) f.blasterAmmo = WEAPONS.blaster.magazine;
     if (mode.juggernaut && !f.isJedi) { f.weaponId = 'blaster';f.blasterAmmo = WEAPONS.blaster.magazine; }
+    f.hasSaber = f.weaponId === 'saber';
   });
 }
 
@@ -236,7 +239,9 @@ function assignTeams(state, mode, list) {
     const eligible = list.filter(f => (f.jediTurns ?? 0) === fewestTurns);
     const jedi = eligible[Math.floor(nextRandom(state) * eligible.length)];
     jedi.isJedi = true;jedi.jediTurns = (jedi.jediTurns ?? 0) + 1;
-    jedi.maxHp = 150 + 50 * (list.length - 2);
+    jedi.isMaster = true;
+    jedi.masterClassId = JUGGERNAUT.classes[(state.roundNumber - 1) % JUGGERNAUT.classes.length];
+    jedi.maxHp = JUGGERNAUT.baseHp + JUGGERNAUT.hpPerExtraOpponent * (list.length - 2);
     for (const f of list) f.team = f.isJedi ? 'dark' : 'light';
     state.teamRound = true;
     return;
@@ -470,7 +475,7 @@ function stepFighter(state, fighter, input, mode) {
     return;
   }
   updateAim(fighter, input);
-  if (mode.juggernaut && !fighter.isJedi) {
+  if (mode.blaster && fighter.weaponId === 'blaster') {
     if (fighter.reloadFrames > 0) {
       if (--fighter.reloadFrames === 0) {
         fighter.blasterAmmo = WEAPONS.blaster.magazine;
@@ -482,14 +487,14 @@ function stepFighter(state, fighter, input, mode) {
     }
   }
   if (mode.blaster && !mode.juggernaut && pressed(input, fighter.prevInput, 'swap')
-    && fighter.blasterAmmo > 0 && !fighter.saberOut && !fighter.swingFrames && !fighter.flinchFrames) {
+    && fighter.hasSaber && !fighter.saberOut && !fighter.swingFrames && !fighter.flinchFrames) {
     fighter.weaponId = fighter.weaponId === 'blaster' ? 'saber' : 'blaster';
     fighter.blocking = false;fighter.blockFrames = 0;
     fighter.blockNeedsRelease = Boolean(input.block);
     fighter.fireCooldown = Math.max(fighter.fireCooldown, 12);
     state.events.push({ type: 'weaponSwap', id: fighter.id, weaponId: fighter.weaponId });
   }
-  if (mode.allMasters && pressed(input, fighter.prevInput, 'force') && !fighter.forceCooldown
+  if ((mode.allMasters || (mode.juggernaut && fighter.isJedi)) && pressed(input, fighter.prevInput, 'force') && !fighter.forceCooldown
     && !fighter.flinchFrames && !fighter.swingFrames && !fighter.dashFrames && !input.block) {
     const power = masterClass(fighter.masterClassId).force;
     fighter.forceCooldown = power.cooldown;
@@ -571,7 +576,7 @@ function stepQuickdraw(state, fighter, input) {
 function stepForcePowers(state) {
   // Resolve after every fighter steps, so targets have their current guard
   // state and impulses do not depend on the room's player iteration order.
-  if (state.modeId !== 'master') return;
+  if (!getMode(state.modeId).allMasters && !getMode(state.modeId).juggernaut) return;
   const level = getLevel(state);
   for (const caster of Object.values(state.fighters)) {
     if (!caster.alive || !caster.forceRelease) continue;
@@ -586,7 +591,7 @@ function stepForcePowers(state) {
       continue;
     }
     for (const target of Object.values(state.fighters)) {
-      if (target.id === caster.id || !target.alive) continue;
+      if (target.id === caster.id || !target.alive || sameTeam(state, caster, target)) continue;
       const dx = target.x - caster.x, dy = target.y - caster.y;
       const distance = Math.hypot(dx, dy);
       if (!distance || distance > power.range || (dx * ax + dy * ay) / distance < FORCE_CONE_DOT) continue;
@@ -917,10 +922,6 @@ function tryFire(state, fighter, input) {
   fighter.vy -= fighter.aimY * weapon.recoil;
 
   state.events.push({ type: 'shot', id: fighter.id, weaponId: weapon.id, x: muzzleX, y: muzzleY });
-  if (weapon.id === 'blaster' && fighter.blasterAmmo === 0 && !getMode(state.modeId).juggernaut) {
-    fighter.weaponId = 'saber';
-    state.events.push({ type: 'weaponSwap', id: fighter.id, weaponId: 'saber' });
-  }
 }
 
 // Charge weapons (sniper): accumulate charge while shoot is held, fire on
@@ -1158,11 +1159,16 @@ function stepProjectiles(state) {
         if (!victim.alive || victim.id === p.ownerId) continue;
         if (p.weaponId === 'blaster' && sameTeam(state, state.fighters[p.ownerId], victim)) continue;
         if (p.weaponId === 'blaster' && getMode(state.modeId).blaster
-          && victim.weaponId === 'saber' && blocksFrom(victim, p.x)
+          && victim.weaponId === 'saber' && (blocksFrom(victim, p.x) || (victim.masterClassId === 'sentinel' && victim.blocking))
           && Math.hypot(p.x - victim.x, p.y - victim.y - GUN_MOUNT_Y) < 38) {
-          const parry = victim.blockFrames <= PARRY_WINDOW && (p.deflections ?? 0) < 6;
+          const duelist = victim.masterClassId === 'duelist';
+          const parry = (victim.masterClassId === 'sentinel' || victim.blockFrames <= (duelist ? DUELIST_PARRY_WINDOW : PARRY_WINDOW)) && (p.deflections ?? 0) < 6;
           state.events.push({ type: 'saberBlock', id: victim.id, parry, x: p.x, y: p.y });
           if (parry) {
+            if (duelist) {
+              victim.riposteFrames = RIPOSTE_READY_FRAMES;
+              state.events.push({ type: 'classCue', id: victim.id, text: 'RIPOSTE READY', x: victim.x, y: victim.y });
+            }
             p.originalOwnerId ??= p.ownerId;
             p.ownerId = victim.id;p.deflections = (p.deflections ?? 0) + 1;
             p.vx = victim.aimX * weapon.projectileSpeed;p.vy = victim.aimY * weapon.projectileSpeed;
@@ -1305,6 +1311,10 @@ function damageFighter(state, victim, damage, attackerId, impulse, cause = 'comb
   victim.vy += impulse.vy;
   victim.onGround = false;
   victim.flinchFrames = HIT_FLINCH_FRAMES;
+  if (getMode(state.modeId).juggernaut && victim.isJedi && (cause === 'blaster' || cause === 'blasterReflect')) {
+    victim.invulnFrames = JUGGERNAUT.boltInvulnFrames;
+    victim.flinchFrames = Math.min(victim.flinchFrames, 3);
+  }
   victim.dashFrames = 0;   // getting hit interrupts a dash
   victim.chargeFrames = 0; // ...and interrupts a charging shot
   state.events.push({
@@ -1491,7 +1501,7 @@ function stepWeaponSpawns(state) {
   state.nextSpawnTimer = WEAPON_SPAWN_INTERVAL;
   if (state.drops.length >= WEAPON_SPAWN_MAX) return;
 
-  const weaponId = getMode(state.modeId).blaster ? 'blaster' : WEAPON_IDS[Math.floor(nextRandom(state) * WEAPON_IDS.length)];
+  const weaponId = getMode(state.modeId).blaster ? 'saber' : WEAPON_IDS[Math.floor(nextRandom(state) * WEAPON_IDS.length)];
   const { min, max } = getLevel(state).dropRange;
   const x = min + nextRandom(state) * (max - min);
   state.drops.push({
@@ -1531,10 +1541,10 @@ function checkPickups(state) {
       const drop = state.drops[i];
       if (Math.hypot(drop.x - fighter.x, drop.y - fighter.y) > PICKUP_RADIUS) continue;
       if (getMode(state.modeId).blaster) {
-        if (drop.weaponId !== 'blaster' || fighter.blasterAmmo >= WEAPONS.blaster.magazine) continue;
-        fighter.blasterAmmo = WEAPONS.blaster.magazine;
+        if (drop.weaponId !== 'saber' || fighter.hasSaber) continue;
+        fighter.hasSaber = true;
         state.drops.splice(i, 1);
-        state.events.push({ type: 'pickup', id: fighter.id, weaponId: 'blaster' });
+        state.events.push({ type: 'pickup', id: fighter.id, weaponId: 'saber' });
         break;
       }
       // Touching a gun takes it; a held gun is swapped away (vanishes).

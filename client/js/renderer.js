@@ -1721,13 +1721,17 @@ export class Renderer {
       if (mode.juggernaut) {
         ctx.fillStyle='rgba(10,25,40,0.92)';ctx.fillRect(x+8,y-38,slotW-16,34);
         ctx.fillStyle=f.isJedi?'#ffb99f':'#89f5ff';ctx.font='bold 11px system-ui';
-        ctx.fillText(f.isJedi?'JEDI · REFLECT & HUNT':`SQUAD · ${f.blasterAmmo}/12`,x+14,y-23);
-        ctx.font='10px system-ui';ctx.fillText(f.isJedi?'Timed block · reflect':f.reloadFrames?`Reloading · ${(f.reloadFrames/TICK_RATE).toFixed(1)}s`:`${this.playerLabels[f.id]==='P2'?'Num0':'R'} · reload`,x+14,y-10);
+        const cls = f.isJedi ? masterClass(f.masterClassId) : null;
+        ctx.fillText(f.isJedi?`JEDI · ${cls.name}`:`SQUAD · ${f.blasterAmmo}/12`,x+14,y-23);
+        const key = this.playerLabels[f.id]==='P2'?'Num0':'R';
+        const powerState=f.forceFrames>0?'CAST':f.forceCooldown?`${Math.ceil(f.forceCooldown/TICK_RATE)}s`:'READY';
+        ctx.font='10px system-ui';ctx.fillText(f.isJedi?`${key} ${cls.force.name.replace('Force ', '')} · ${powerState}`:f.reloadFrames?`Reloading · ${(f.reloadFrames/TICK_RATE).toFixed(1)}s`:`${key} · reload`,x+14,y-10);
       } else if (mode.blaster) {
         ctx.fillStyle='rgba(10,25,40,0.92)';ctx.fillRect(x+8,y-38,slotW-16,34);
         ctx.fillStyle=f.weaponId==='blaster'?'#89f5ff':'#cdd3ea';ctx.font='bold 11px system-ui';
-        ctx.fillText(f.weaponId==='blaster'?`RIFLE · ${f.blasterAmmo}/12`:`SABER · Rifle ${f.blasterAmmo}/12`,x+14,y-23);
-        ctx.font='10px system-ui';ctx.fillText(`${this.playerLabels[f.id]==='P2'?'Num2':'Tab'} · swap${f.blasterAmmo?'':' · find a rifle'}`,x+14,y-10);
+        ctx.fillText(f.reloadFrames?`RELOADING · ${(f.reloadFrames/TICK_RATE).toFixed(1)}s`:f.weaponId==='blaster'?`RIFLE · ${f.blasterAmmo}/12`:`SABER · Rifle ${f.blasterAmmo}/12`,x+14,y-23);
+        const p2=this.playerLabels[f.id]==='P2';
+        ctx.font='10px system-ui';ctx.fillText(f.hasSaber?`${p2?'Num2':'Tab'} swap · ${p2?'Num0':'R'} reload`:`Find a saber · ${p2?'Num0':'R'} reload`,x+14,y-10);
       }
       if (state.modeId === 'quickdraw') {
         ctx.fillStyle='rgba(40,23,13,0.9)';ctx.fillRect(x+8,y-48,slotW-16,44);
@@ -1736,7 +1740,7 @@ export class Renderer {
         ctx.fillText(f.reloadFrames?`RELOADING · ${(f.reloadFrames/TICK_RATE).toFixed(1)}s`:`${'●'.repeat(f.ammo??0)}${'○'.repeat(QUICKDRAW.ammo-(f.ammo??0))} · ${reloadKey} reload`,x+14,y-30);
         ctx.fillText(f.hatCooldown?`Hat · ${(f.hatCooldown/TICK_RATE).toFixed(1)}s`:'Hat deflect · READY',x+14,y-12);
       }
-      if (f.masterClassId) {
+      if (f.masterClassId && !mode.juggernaut) {
         const cls = masterClass(f.masterClassId);
         ctx.fillStyle = 'rgba(10,12,20,0.85)';ctx.fillRect(x + 8, y - 52, slotW - 16, 49);
         ctx.fillStyle = '#a6edff';ctx.font = '11px system-ui';
@@ -1875,7 +1879,7 @@ export class Renderer {
       const jedi = Object.values(state.fighters).find(f=>f.isJedi);
       ctx.font='bold 28px system-ui';ctx.fillStyle='#ffb99f';ctx.fillText('JEDI JUGGERNAUT',STAGE.width/2,STAGE.height/2-140);
       ctx.font='bold 22px system-ui';ctx.fillStyle='#ffffff';
-      ctx.fillText(`${jedi?.name ?? 'Jedi'} · ${jedi?.maxHp ?? 0} HP vs BLASTER SQUAD`,STAGE.width/2,STAGE.height/2+145);
+      ctx.fillText(`${jedi?.name ?? 'Jedi'} · ${masterClass(jedi?.masterClassId).name} · ${jedi?.maxHp ?? 0} HP vs BLASTER SQUAD`,STAGE.width/2,STAGE.height/2+145);
     } else if (state.teamRound) {
       ctx.font = 'bold 30px system-ui';
       ctx.fillStyle = TEAM_COLORS.light.color;

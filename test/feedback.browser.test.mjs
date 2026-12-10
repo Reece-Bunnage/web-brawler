@@ -135,9 +135,9 @@ try {
   const blasterCanvas=document.createElement('canvas');blasterCanvas.id='blaster-preview';blasterCanvas.width=1280;blasterCanvas.height=720;document.body.append(blasterCanvas);
   const blasterState=createInitialState(Array.from({length:8},(_,i)=>({id:'b'+i,name:'Blaster '+(i+1)})),7,null,'blaster',{map:'outpost'});
   blasterState.phase='playing';blasterState.tick=90;
-  Object.values(blasterState.fighters).forEach((f,i)=>{f.blasterAmmo=i?12:0;if(i%2)f.weaponId='blaster';});
+  Object.values(blasterState.fighters).forEach((f,i)=>{f.blasterAmmo=i?12:0;f.hasSaber=i!==0;if(i!==0&&i%2===0)f.weaponId='saber';});
   blasterState.fighters.b2.blocking=true;blasterState.fighters.b2.blockFrames=3;
-  blasterState.drops=[{id:50,weaponId:'blaster',x:550,y:220,landed:false},{id:51,weaponId:'blaster',x:850,y:420,landed:true}];
+  blasterState.drops=[{id:50,weaponId:'saber',x:550,y:220,landed:false},{id:51,weaponId:'saber',x:850,y:420,landed:true}];
   blasterState.projectiles=[{id:52,weaponId:'blaster',ownerId:'b1',x:650,y:500,vx:12,vy:0},{id:53,weaponId:'blaster',ownerId:'b2',x:750,y:460,vx:-12,vy:-3,deflections:1}];
   const br=new Renderer(blasterCanvas);br.playerLabels={b0:'YOU'};br.addEvent({type:'returnToSender',x:720,y:400});br.draw(blasterState);
   const blasterSnap={...blasterState,fighters:Object.values(blasterState.fighters)};
@@ -148,10 +148,14 @@ try {
     const j=createInitialState(Array.from({length:8},(_,i)=>({id:'j'+i,name:'Player '+(i+1)})),7,null,'juggernaut',{map:'reactor'});
     const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';juggernautGrid.append(c);
     const r=new Renderer(c), jedi=Object.values(j.fighters).find(f=>f.isJedi), squad=Object.values(j.fighters).filter(f=>!f.isJedi);
+    jedi.masterClassId=phase==='playing'?'twinblade':phase==='countdown'?'duelist':'sentinel';
     r.playerLabels={[jedi.id]:'YOU'};
     if(phase!=='countdown'){j.phase='playing';j.tick=100;jedi.blocking=true;jedi.blockFrames=3;squad[0].reloadFrames=60;}
     if(phase==='squadWin'||phase==='jediWin'){j.phase='roundEnd';j.roundWinnerTeam=phase==='squadWin'?'light':'dark';j.roundWinnerId=phase==='squadWin'?squad[0].id:jedi.id;}
+    const jugText=[],jugFill=r.ctx.fillText.bind(r.ctx);r.ctx.fillText=(text,...args)=>{jugText.push(text);jugFill(text,...args)};
     r.draw(j);
+    check(jugText.some(text=>text.includes(MASTER_CLASSES[jedi.masterClassId].name)),'Jedi class missing from HUD');
+    check(jugText.some(text=>text.includes(MASTER_CLASSES[jedi.masterClassId].force.name.replace('Force ',''))),'Jedi Force power missing from HUD');
     const snap={...j,fighters:Object.values(j.fighters)};
     check(interpolateSnapshots(snap,snap,0.5).fighters[jedi.id].isJedi,'Jedi role lost in interpolation');
   }
