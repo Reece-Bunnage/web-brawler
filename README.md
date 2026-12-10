@@ -211,8 +211,10 @@ use Q, and you must catch the saber before swapping to a rifle.
 The mode uses Saber Duel arenas, random spread-out FFA spawns, and lobby map
 and round-win settings.
 
-**High Noon · Quickdraw** is a wild-west mode for 2–8 players in **Dustwater
-Gulch**, with street cover, balconies, roofs and a water tower. Each round
+**High Noon · Quickdraw** is a wild-west mode for 2–8 players, rotating between
+**Dustwater Gulch** (street cover, balconies, roofs and a water tower) and
+**Frontier Express** (connected train carriages, roof routes, barrel cover,
+spinning wheels and passing desert scenery). Each round
 shuffles safe spawns, starts blind, reveals the town, then waits for a random
 **DRAW!** signal. Movement and firing stay locked until that signal.
 
@@ -223,6 +225,18 @@ catches one frontal bullet and redirects it along your aim. It has a cooldown;
 holding it gives no permanent shield. Deflected bullets take your color and
 award you the elimination. Reloading leaves you unable to shoot or deflect.
 First to five rounds wins, with a sepia slow-motion final elimination.
+
+On the ground, **Shift** performs a committed combat roll with a 1.2-second
+cooldown. Hold **C** or **Left Ctrl** to crouch and move slowly behind low
+barrels; local P2 uses **NumPad 3** to crouch and **/** to roll. Rolls and crouches
+lower the actual bullet hitbox, but low shots still hit. Rolling prevents firing,
+reloading and hat flicks until the roll ends. Airborne Shift still dashes;
+**S** still drops through platforms. Remain aboard the train: falling off loses
+the round just like falling off other arenas.
+
+Perfect saber parries now stun attackers for **0.55 seconds**, up from 0.4,
+giving Jedi modes a slightly larger opening to counterattack. Normal held
+blocks and Survival's steel parries keep their previous timing.
 
 Near misses can knock your hat off with a **CLOSE SHAVE!** cue. Losing a hat is
 cosmetic; your next deflection produces a spare. A saloon piano plays before

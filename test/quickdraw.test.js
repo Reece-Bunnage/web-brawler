@@ -75,4 +75,41 @@ s.phase='roundEnd';s.roundEndTimer=1;s=step(s);assert.equal(s.phase,'countdown')
 assert.equal(s.fighters.a.ammo,6);assert.equal(s.fighters.a.hatCooldown,0);assert.ok(s.quickdraw.total>0);
 assert.ok(!WEAPON_IDS.includes('revolver'),'mode weapon stays out of classic drops');
 assert.equal(WEAPONS.revolver.damage,100);
+s=duel();bullet(s,s.fighters.b.x+24,-8);s.projectiles[0].y=s.fighters.b.y-14;
+s=run(s,3,{}, {crouch:true});assert.equal(s.fighters.b.crouching,true);
+assert.equal(s.fighters.b.alive,true,'crouch ducks chest-height shots');
+s=step(s);assert.equal(s.fighters.b.crouching,false,'release stands back up');
+s=duel();bullet(s,s.fighters.b.x+24,-8);s.projectiles[0].y=s.fighters.b.y+20;
+s=run(s,3,{}, {crouch:true});assert.equal(s.fighters.b.alive,false,'low shots still hit a crouching cowboy');
+s=duel();s=step(s,{}, {crouch:true,shoot:true,aimX:-1});
+assert.equal(s.projectiles[0].y,s.fighters.b.y+14,'crouched muzzle follows the lower hands');
+s=duel();s=run(s,10,{}, {crouch:true,right:true});assert.ok(s.fighters.b.vx<=QUICKDRAW.crouchSpeed);
+s=step(s,{}, {crouch:true,jump:true});assert.equal(s.fighters.b.crouching,false,'jump leaves crouch');
+s=duel();bullet(s,s.fighters.b.x+24,-8);s.projectiles[0].y=s.fighters.b.y-14;
+s=step(s,{}, {dash:true,right:true,shoot:true,block:true});
+assert.ok(s.fighters.b.rollFrames>0);assert.equal(s.fighters.b.alive,true,'roll ducks upper shots');
+assert.equal(s.fighters.b.ammo,6,'cannot shoot while rolling');assert.equal(s.fighters.b.hatFrames,0);
+s=run(s,QUICKDRAW.rollFrames,{}, {dash:true});assert.equal(s.fighters.b.rollFrames,0,'held Shift does not repeat roll');
+assert.ok(s.fighters.b.rollCooldown>0);
+s=duel();bullet(s,s.fighters.b.x+24,-8);s.projectiles[0].y=s.fighters.b.y+20;
+s=step(s,{}, {dash:true,right:true});assert.equal(s.fighters.b.alive,false,'roll has no invulnerability against low shots');
+s=duel();s=step(s,{}, {jump:true});s=step(s,{}, {dash:true,right:true});
+assert.equal(s.fighters.b.rollFrames,0);assert.ok(s.fighters.b.dashFrames>0,'air dash is preserved');
+
+const trainIndex=LEVELS.findIndex(l=>l.id==='frontier-express');assert.ok(trainIndex>=0);
+s=createInitialState(Array.from({length:8},(_,i)=>({id:'train'+i})),7,trainIndex,'quickdraw');
+const firstTrain=s.levelIndex;s.phase='roundEnd';s.roundEndTimer=1;s=stepGame(s,{},DT);
+assert.notEqual(s.levelIndex,firstTrain,'High Noon rotates between town and train');
+s=duel();s.levelIndex=trainIndex;const barrel=LEVELS[trainIndex].solids.find(r=>r.cover==='barrel');
+Object.assign(s.fighters.a,{x:barrel.x-80,y:740-FIGHTER_HURTBOX.h/2});
+Object.assign(s.fighters.b,{x:barrel.x+80,y:740-FIGHTER_HURTBOX.h/2});
+s.projectiles.push({id:999,ownerId:'a',weaponId:'revolver',x:barrel.x-60,y:725,vx:8,vy:0,life:100});
+s=run(s,30,{}, {crouch:true});assert.equal(s.fighters.b.alive,true,'barrel stops low bullets');
+assert.equal(s.projectiles.length,0);
+
+s=duel();const lowPredicted=structuredClone(s.fighters.b);
+for(const controls of [{crouch:true,right:true},{crouch:true},{dash:true,right:true},...Array.from({length:80},()=>({}))]){
+  predictFighterStep(lowPredicted,input(controls),s.levelIndex,s.modeId,structuredClone(s.arena));s=step(s,{},controls);
+  for(const key of ['x','y','crouching','rollFrames','rollCooldown'])assert.equal(lowPredicted[key],s.fighters.b[key],'low pose prediction '+key);
+}
 console.log('High Noon: safe random spawns, blind lock, timing, one-hit shots, dodges, ammo, reload, deflections and prediction passed.');

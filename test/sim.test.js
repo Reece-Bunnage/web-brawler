@@ -1180,7 +1180,7 @@ test('saber block: a guard facing the attacker stops the swing and staggers them
   assert.equal(s.fighters.p2.alive, true, 'blocked: still alive');
   assert.ok(s.fighters.p1.flinchFrames > 0, 'attacker staggered');
   assert.equal(s.fighters.p1.vx, 0);
-  assert.equal(s.fighters.p1.staggerFrames, 24);
+  assert.equal(s.fighters.p1.staggerFrames, 33);
   assert.ok(s.events.some((e) => e.type === 'saberBlock'), 'block event for sparks + sound');
 });
 

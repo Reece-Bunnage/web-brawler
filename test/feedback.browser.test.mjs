@@ -105,6 +105,8 @@ try {
   check(keys.getInput(0).swap&&keys.getMouseAimInput(0,0).swap,'Tab missing from local or online input');
   keys._onKey(new KeyboardEvent('keydown',{code:'Numpad2'}));check(keys.getInput(1).swap,'P2 swap missing');
   keys.reset();check(!keys.getInput(0).swap&&!keys.getInput(1).swap,'Reset left swap held');
+  keys._onKey(new KeyboardEvent('keydown',{code:'KeyC'}));keys._onKey(new KeyboardEvent('keydown',{code:'Numpad3'}));
+  check(keys.getInput(0).crouch&&keys.getMouseAimInput(0,0).crouch&&keys.getInput(1).crouch,'Crouch bindings missing');keys.reset();
   keys.suspended=true;keys._onKey(new KeyboardEvent('keydown',{code:'Tab'}));check(!keys.getInput(0).swap,'Tab swaps while typing');keys.suspended=false;
   keys._onKey(new KeyboardEvent('keydown',{code:'Digit1'}));
   check(keys.getInput(0).emote&&keys.getMouseAimInput(0,0).emote,'Emote missing from local or online input');
@@ -159,6 +161,18 @@ try {
     const snap={...j,fighters:Object.values(j.fighters)};
     check(interpolateSnapshots(snap,snap,0.5).fighters[jedi.id].isJedi,'Jedi role lost in interpolation');
   }
+  const trainCanvas=document.createElement('canvas');trainCanvas.id='train-preview';trainCanvas.width=1280;trainCanvas.height=720;document.body.append(trainCanvas);
+  const trainState=createInitialState(Array.from({length:8},(_,i)=>({id:'t'+i,name:'Rider '+(i+1)})),7,LEVELS.findIndex(l=>l.id==='frontier-express'),'quickdraw');
+  trainState.phase='playing';trainState.tick=240;trainState.quickdraw.drawTick=0;
+  Object.assign(trainState.fighters.t0,{x:312,y:709,onGround:true,crouching:true});
+  Object.assign(trainState.fighters.t1,{x:850,y:709,onGround:true,rollFrames:12,rollCooldown:60,dashDir:1});
+  const tr=new Renderer(trainCanvas);tr.playerLabels={t0:'YOU'};tr.draw(trainState);
+  const trainSnap={...trainState,fighters:Object.values(trainState.fighters)};
+  const trainView=interpolateSnapshots(trainSnap,trainSnap,0.5);
+  check(trainView.fighters.t0.crouching&&trainView.fighters.t1.rollFrames===12,'Online low poses missing');
+  const poseProbe=new Renderer(document.createElement('canvas')),headYs=[],poseArc=poseProbe.ctx.arc.bind(poseProbe.ctx);
+  poseProbe.ctx.arc=(x,y,r,...args)=>{if(r===8)headYs.push(y);poseArc(x,y,r,...args)};
+  poseProbe.drawFighter(trainState.fighters.t0,240,null);check(headYs.includes(7),'Crouch head did not visibly lower');
   const westernGrid=document.createElement('div');westernGrid.id='western-preview';westernGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(westernGrid);
   for(const phase of ['blind','reveal','playing','finish']){
     const s=createInitialState(Array.from({length:8},(_,i)=>({id:'cow'+i,name:'Cowboy '+(i+1)})),7,null,'quickdraw');
@@ -319,7 +333,7 @@ try {
     {type:'saberBlock',weaponId:'katana',parry:false}];
   const samples=[];
   const movementCues=[{type:'jump',air:false},{type:'jump',air:true},{type:'wallJump'},
-    {type:'land',impact:0.2},{type:'land',impact:1},{type:'dash'},{type:'bounce'},
+    {type:'land',impact:0.2},{type:'land',impact:1},{type:'dash'},{type:'combatRoll'},{type:'bounce'},
     {type:'pickup',weaponId:'blaster'},{type:'roundStart'},{type:'roundEnd'},{type:'matchEnd'}];
   const isWestern=cue=>cue.weaponId==='revolver'||['hatFlick','hatNearMiss','bulletDeflect','reload','reloadDone'].includes(cue.type);
   for(const cue of [...cues,...movementCues,
@@ -429,6 +443,9 @@ try {
   const juggernautBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#juggernaut-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
   const juggernautShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:juggernautBounds.result.value});
   await writeFile(join(scratch,'juggernaut.png'),Buffer.from(juggernautShot.data,'base64'));
+  const trainBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#train-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
+  const trainShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:trainBounds.result.value});
+  await writeFile(join(scratch,'train.png'),Buffer.from(trainShot.data,'base64'));
   console.log('Feedback Canvas and Web Audio checks passed. Screenshot: '+join(scratch,'feedback.png'));
   console.log(outcome.text.split('Canvas, snapshot, and offline audio checks passed. ')[1]??'');
 } finally {socket?.close();browser?.kill();server.close();}

@@ -620,6 +620,8 @@ LEVELS.push({
     {x:0,y:780,w:1760,h:120},
     {x:475,y:690,w:65,h:90}, {x:875,y:710,w:80,h:70},
     {x:1360,y:680,w:70,h:100},
+    {x:240,y:740,w:48,h:40,cover:'barrel'}, {x:1190,y:740,w:48,h:40,cover:'barrel'},
+    {x:1530,y:740,w:48,h:40,cover:'barrel'},
   ],
   platforms: [
     {x:60,y:650,w:140,h:14},
@@ -635,9 +637,31 @@ LEVELS.push({
     {x:260,y:420}, {x:650,y:420}, {x:1020,y:330}, {x:1320,y:430}, {x:1590,y:290},
   ],
   dropRange:{min:80,max:1680},accent:'#b7753f',
-  mechanicHint:'Click/F fires · R reloads · Right-click/E hat deflect · Jump and dash to dodge',
+  mechanicHint:'Click/F fires · R reloads · Right-click/E hat deflect · Shift roll · C crouch',
   theme:{sky:['#dca56a','#f4d7a3'],haze:'#be8451',edge:'#f7d794',
     suns:[{x:0.8,y:0.21,r:45,color:'#fff2c2'}]},
+});
+
+LEVELS.push({
+  id:'frontier-express',name:'Frontier Express',tag:'western',width:2240,height:1040,
+  solids:[
+    ...[80,620,1160,1700].map(x=>({x,y:740,w:420,h:70})),
+    ...[340,880,1420,1960].map(x=>({x,y:700,w:48,h:40,cover:'barrel'})),
+  ],
+  platforms:[
+    ...[500,1040,1580].map(x=>({x,y:740,w:120,h:14})),
+    {x:110,y:610,w:150,h:14},{x:180,y:490,w:270,h:14},
+    {x:650,y:620,w:130,h:14},{x:710,y:510,w:280,h:14},
+    {x:1190,y:600,w:130,h:14},{x:1250,y:470,w:280,h:14},
+    {x:1730,y:610,w:130,h:14},{x:1780,y:500,w:290,h:14},
+  ],
+  spawnPoints:[{x:140,y:740},{x:440,y:740},{x:680,y:740},{x:980,y:740},
+    {x:1220,y:740},{x:1520,y:740},{x:1760,y:740},{x:2060,y:740},
+    {x:320,y:490},{x:850,y:510},{x:1390,y:470},{x:1920,y:500}],
+  dropRange:{min:120,max:2100},accent:'#6c4933',
+  mechanicHint:'Shift ground roll · C crouch behind barrels · S drop · Keep aboard the train!',
+  theme:{sky:['#cc8d51','#f4cd96'],haze:'#9a5f3d',edge:'#c69b60',stars:false,
+    suns:[{x:0.78,y:0.22,r:48,color:'#ffe7ae'}]},
 });
 
 // Indices of the levels a mode plays: those tagged with the mode's levelTag,

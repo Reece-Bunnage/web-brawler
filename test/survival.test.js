@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createInitialState, stepGame, EMPTY_INPUT } from '../shared/simulation.js';
-import { SURVIVAL, DT, FIGHTER_HURTBOX, COUNTDOWN_FRAMES, BLOCK_STAGGER_FRAMES } from '../shared/constants.js';
+import { SURVIVAL, DT, FIGHTER_HURTBOX, COUNTDOWN_FRAMES, STEEL_PARRY_STAGGER_FRAMES } from '../shared/constants.js';
 import { ENEMIES } from '../shared/survival.js';
 import { standingsForMode } from '../shared/modes.js';
 import { GameServer } from '../server/gameServer.js';
@@ -103,7 +103,7 @@ test('perfect blocks stagger NPCs and cancel their attack pressure', () => {
   Object.assign(s.fighters[id], { attackWindup: 1, attackAim: 1 });
   s = run(s, 1, () => ({ p0: input({ block: true, aimX: -1 }) }));
   assert.equal(s.fighters.p0.hp, 150);
-  assert.equal(s.fighters[id].staggerFrames, BLOCK_STAGGER_FRAMES);
+  assert.equal(s.fighters[id].staggerFrames, STEEL_PARRY_STAGGER_FRAMES);
   assert.ok(s.events.some((ev) => ev.type === 'saberBlock' && ev.parry));
 });
 

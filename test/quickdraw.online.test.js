@@ -29,5 +29,9 @@ try{
   assert.ok(clients.every(c=>c.snaps.some(s=>s.fighters.find(f=>f.id===b.id).hatFrames>0)),'hat window seen on all screens');
   send(a,'INPUT',{seq:a.seq++,input:{force:true}});
   await wait(()=>clients.every(c=>c.snaps.some(s=>s.fighters.find(f=>f.id===a.id).reloadFrames>0)));
-  console.log('High Noon online: eight clients share random spawns, blackout timing, DRAW, ammo, shots, hats and reloads.');
+  send(b,'INPUT',{seq:b.seq++,input:{crouch:true}});
+  await wait(()=>clients.every(c=>c.snaps.some(s=>s.fighters.find(f=>f.id===b.id).crouching)));
+  send(b,'INPUT',{seq:b.seq++,input:{dash:true,right:true}});
+  await wait(()=>clients.every(c=>c.snaps.some(s=>s.fighters.find(f=>f.id===b.id).rollFrames>0)));
+  console.log('High Noon online: eight clients share random spawns, blackout timing, DRAW, ammo, shots, hats, reloads, crouching and rolls.');
 }finally{for(const c of clients)c.ws.close();server.kill()}

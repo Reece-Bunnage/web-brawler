@@ -140,7 +140,8 @@ export const BLOCK_MAX_FRAMES = 90;       // a block holds at most 1.5 s...
 export const BLOCK_BREAK_COOLDOWN = 45;   // ...then recharges for 0.75 s (release to re-block)
 export const BLOCK_RELEASE_COOLDOWN = 12; // short gap after letting go, so taps can't chain
 export const BLOCK_MOVE_FACTOR = 0.45;    // walking speed while blocking
-export const BLOCK_STAGGER_FRAMES = 24;   // 0.4 s after a perfect block
+export const BLOCK_STAGGER_FRAMES = 33;   // 0.55 s after a perfect saber block
+export const STEEL_PARRY_STAGGER_FRAMES = 24; // Preserve Survival's steel-sword timing.
 export const PARRY_WINDOW = 12; // first 200 ms of a guard
 export const SABER_THROW_LIMIT = 5;
 export const saberCapacity = f => SABER_THROW_LIMIT + (f.isMaster ? 3 : 0);

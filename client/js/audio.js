@@ -94,6 +94,7 @@ export class AudioManager {
       case 'wallJump': this._jump({ ...ev, air: true });break;
       case 'land': this._land(ev);break;
       case 'dash': this._dash(); break;
+      case 'combatRoll': this._dash();this._boot(0.8);break;
       case 'bounce': this._bounce(); break;
       case 'pickup': this._pickup(ev); break;
       case 'ladderUp': this._pickup(); break;

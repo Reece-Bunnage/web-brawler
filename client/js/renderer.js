@@ -364,8 +364,9 @@ export class Renderer {
     ctx.translate(sx, sy);
     this.camera.applyTransform(ctx);
     this.drawGlows(level);
-    this.drawStage(level);
-    if (state.modeId === 'quickdraw') this.drawWesternDetails(state);
+    this.drawStage(level, state.tick ?? 0);
+    if (state.modeId === 'quickdraw' && level.id !== 'frontier-express') this.drawWesternDetails(state);
+    if (level.tag === 'western') this.drawBarrels(level);
     this.drawHazards(level, state.tick ?? 0);
     for (const drop of state.drops ?? []) this.drawDrop(drop, state.tick ?? 0);
     this.stepAndDrawRagdolls(level);
@@ -626,9 +627,10 @@ export class Renderer {
     return layers;
   }
 
-  drawStage(level) {
+  drawStage(level, tick = 0) {
     const { ctx } = this;
-    if (level.tag === 'western') this.drawWesternTown();
+    if (level.id === 'frontier-express') this.drawTrain(tick);
+    else if (level.tag === 'western') this.drawWesternTown();
     const edge = level.theme?.edge ?? '#565d7d';
     for (const s of level.solids) {
       if (s.crystal) continue;
@@ -733,6 +735,50 @@ export class Renderer {
     ctx.fillStyle='#94704c';ctx.fillRect(1500,220,180,70);ctx.strokeStyle='#4f3929';ctx.lineWidth=4;
     for(const y of [225,250,280])line(ctx,1500,y,1680,y);
     ctx.fillStyle='#ffe4a1';ctx.font='bold 18px Georgia';ctx.fillText('WATER',1555,263);
+    ctx.restore();
+  }
+
+  drawBarrels(level) {
+    const {ctx}=this;ctx.save();
+    for(const b of level.solids.filter(s=>s.cover==='barrel')) {
+      ctx.fillStyle='#976132';ctx.beginPath();ctx.roundRect(b.x,b.y,b.w,b.h,9);ctx.fill();
+      ctx.strokeStyle='#d39a57';ctx.lineWidth=2;
+      for(let x=b.x+9;x<b.x+b.w;x+=10)line(ctx,x,b.y+3,x,b.y+b.h-2);
+      ctx.fillStyle='#3d4248';ctx.fillRect(b.x,b.y+8,b.w,5);ctx.fillRect(b.x,b.y+b.h-12,b.w,5);
+      ctx.strokeStyle='#513820';ctx.lineWidth=3;ctx.strokeRect(b.x+1,b.y+1,b.w-2,b.h-2);
+    }
+    ctx.restore();
+  }
+
+  drawTrain(tick) {
+    const {ctx}=this;ctx.save();
+    // The train is the collision reference frame; scenery streams past it.
+    ctx.fillStyle='#a36c44';ctx.fillRect(-300,920,2840,160);
+    ctx.strokeStyle='#423c36';ctx.lineWidth=8;line(ctx,-300,874,2540,874);line(ctx,-300,898,2540,898);
+    ctx.fillStyle='#503b2c';
+    for(let i=-3;i<40;i++){const x=i*80-(tick*9%80);ctx.fillRect(x,863,45,48);}
+    for(let i=0;i<7;i++) {
+      const x=((i*443-tick*3)%2900+2900)%2900-300;
+      ctx.fillStyle='rgba(108,71,48,0.22)';ctx.beginPath();ctx.moveTo(x,740);ctx.lineTo(x+100,360+(i%3)*80);ctx.lineTo(x+220,740);ctx.fill();
+    }
+    const cars=[{x:80,roof:490,name:'FRONTIER EXPRESS'},{x:620,roof:510,name:'MAIL & PASSENGERS'},
+      {x:1160,roof:470,name:'GOLD SHIPMENT'},{x:1700,roof:500,name:'LOCOMOTIVE'}];
+    for(const [i,c] of cars.entries()){
+      ctx.fillStyle=i===3?'#334246':'#6d3027';ctx.fillRect(c.x,c.roof+16,420,724-c.roof);
+      ctx.fillStyle='#c49c56';ctx.fillRect(c.x,c.roof+28,420,6);ctx.fillRect(c.x,720,420,8);
+      ctx.fillStyle='#263e46';for(let x=c.x+30;x<c.x+390;x+=75){ctx.fillRect(x,c.roof+70,45,64);ctx.strokeStyle='#b38c53';ctx.lineWidth=3;ctx.strokeRect(x,c.roof+70,45,64);}
+      ctx.fillStyle='#ffdc8b';ctx.textAlign='center';ctx.font='bold 17px Georgia';ctx.fillText(c.name,c.x+210,c.roof+54);
+      for(const x of [c.x+85,c.x+335]){
+        ctx.save();ctx.translate(x,824);ctx.rotate(tick*0.12);ctx.fillStyle='#30343a';ctx.beginPath();ctx.arc(0,0,40,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#a5a09a';ctx.lineWidth=4;ctx.stroke();for(let j=0;j<6;j++){ctx.rotate(Math.PI/3);line(ctx,0,0,32,0);}ctx.restore();
+      }
+      if(i<3){ctx.strokeStyle='#4d4943';ctx.lineWidth=12;line(ctx,c.x+420,787,c.x+540,787);}
+    }
+    ctx.fillStyle='#32383b';ctx.fillRect(2020,398,45,102);ctx.fillRect(2008,390,69,18);
+    for(let i=0;i<8;i++){
+      const age=(tick+i*13)%110;ctx.fillStyle=`rgba(55,54,48,${0.28*(1-age/110)})`;
+      ctx.beginPath();ctx.arc(2042-age*3,385-age*1.5,12+age*0.32,0,Math.PI*2);ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -960,13 +1006,17 @@ export class Renderer {
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
 
-    if ((f.emoteFrames ?? 0) > 0 && onGround && !f.flinchFrames && !f.swingFrames && !f.blocking) {
+    if ((f.rollFrames ?? 0) > 0) {
+      ctx.save();ctx.translate(0,18);ctx.rotate(f.dashDir*(1-f.rollFrames/QUICKDRAW.rollFrames)*Math.PI*2);
+      ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*1.7);ctx.stroke();
+      line(ctx,-7,5,7,5);line(ctx,7,5,3,-6);ctx.beginPath();ctx.arc(-6,-4,6,0,Math.PI*2);ctx.fill();ctx.restore();
+    } else if (f.crouching || ((f.emoteFrames ?? 0) > 0 && onGround && !f.flinchFrames && !f.swingFrames && !f.blocking)) {
       // Repeated squats: the head and shoulders drop straight down while
       // the knees bend outward and both feet stay planted.
       // Drive motion from the advancing game clock, not the remaining emote
       // timer: prediction rebases can restart that timer at its first pose.
       const progress = (tick % EMOTE_FRAMES) / EMOTE_FRAMES;
-      const crouch = (1 - Math.cos(progress * Math.PI * 6)) / 2;
+      const crouch = f.crouching ? 1 : (1 - Math.cos(progress * Math.PI * 6)) / 2;
       const shoulderY = NECK_Y + crouch * 28;
       const hipY = HIP_Y + crouch * 12;
       for (const side of [-1, 1]) {
@@ -975,15 +1025,18 @@ export class Renderer {
         const kneeY = FOOT_Y - 9 + crouch * 4;
         line(ctx, 0, hipY, kneeX, kneeY);
         line(ctx, kneeX, kneeY, footX, FOOT_Y);
-        line(ctx, 0, shoulderY, side * 13, shoulderY + 10);
-        line(ctx, side * 13, shoulderY + 10, side * 8, hipY - 2);
+        if (!f.crouching) {
+          line(ctx, 0, shoulderY, side * 13, shoulderY + 10);
+          line(ctx, side * 13, shoulderY + 10, side * 8, hipY - 2);
+        }
       }
       line(ctx, 0, shoulderY, 0, hipY);
       ctx.beginPath();
-      ctx.arc(0, -26 + crouch * 28, HEAD_R, 0, Math.PI * 2);
+      ctx.arc(0, f.crouching ? 7 : -26 + crouch * 28, HEAD_R, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#14151a';
-      ctx.beginPath();ctx.arc(f.facing * 4, -28 + crouch * 28, 2, 0, Math.PI * 2);ctx.fill();
+      ctx.beginPath();ctx.arc(f.facing * 4, f.crouching ? 5 : -28 + crouch * 28, 2, 0, Math.PI * 2);ctx.fill();
+      if(f.crouching){ctx.save();ctx.translate(0,28);this.drawArmsWithGun(f,Math.atan2(f.aimY,f.aimX));ctx.restore();}
     } else {
       // Legs swing with horizontal speed; planted when still.
       const speed = Math.min(1, Math.abs(f.vx ?? 0) / 5);
@@ -1046,8 +1099,8 @@ export class Renderer {
 
     // HP bar + name above the head.
     if (f.weaponId === 'revolver') {
-      ctx.save();ctx.translate(f.x,f.y-35);ctx.fillStyle='#59371f';
-      if (!f.hatOff) this.drawCowboyHat(f.color);
+      ctx.save();ctx.translate(f.x,f.y-35+(f.crouching?34:f.rollFrames>0?32:0));ctx.fillStyle='#59371f';
+      if (!f.hatOff && !f.rollFrames) this.drawCowboyHat(f.color);
       if(f.hatFrames>0){const angle=f.facing>0?0:Math.PI;ctx.strokeStyle='#ffe3a0';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,25,36,angle-1.2,angle+1.2);ctx.stroke();}
       ctx.restore();
     }
@@ -1739,6 +1792,7 @@ export class Renderer {
         const reloadKey=this.playerLabels[f.id]==='P2'?'Num0':'R';
         ctx.fillText(f.reloadFrames?`RELOADING · ${(f.reloadFrames/TICK_RATE).toFixed(1)}s`:`${'●'.repeat(f.ammo??0)}${'○'.repeat(QUICKDRAW.ammo-(f.ammo??0))} · ${reloadKey} reload`,x+14,y-30);
         ctx.fillText(f.hatCooldown?`Hat · ${(f.hatCooldown/TICK_RATE).toFixed(1)}s`:'Hat deflect · READY',x+14,y-12);
+        ctx.fillStyle='#ffe4ad';ctx.fillText(f.rollFrames?'ROLLING':f.rollCooldown?`Roll · ${(f.rollCooldown/TICK_RATE).toFixed(1)}s`:'Shift roll · C crouch',x+14,y-55);
       }
       if (f.masterClassId && !mode.juggernaut) {
         const cls = masterClass(f.masterClassId);

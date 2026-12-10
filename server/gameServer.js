@@ -161,7 +161,7 @@ export class GameServer {
       kills: f.kills,
       deaths: f.deaths,
       ladderLevel: f.ladderLevel,
-      team: f.team, isMaster: f.isMaster,
+      team: f.team, isMaster: f.isMaster, crouching: f.crouching, rollFrames: f.rollFrames, rollCooldown: f.rollCooldown,
       masterClassId: f.masterClassId,
       forceCooldown: f.forceCooldown,
       forceFrames: f.forceFrames,

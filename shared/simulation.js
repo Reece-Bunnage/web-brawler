@@ -20,6 +20,7 @@ import {
   RESPAWN_DELAY_FRAMES, SPAWN_INVULN_FRAMES, FINAL_KILL_SLOWMO_FRAMES,
   BLOCK_MAX_FRAMES, BLOCK_BREAK_COOLDOWN, BLOCK_RELEASE_COOLDOWN, BLOCK_MOVE_FACTOR,
   BLOCK_STAGGER_FRAMES, PARRY_WINDOW, SABER_THROW_LIMIT, saberCapacity,
+  STEEL_PARRY_STAGGER_FRAMES,
   SABER_THROW_OFFSET, SABER_THROW_SPEED, SABER_RETURN_SPEED, SABER_THROW_OUT_FRAMES, SABER_THROW_MAX_FRAMES,
   SABER_THROW_RADIUS, SABER_CATCH_RADIUS,
   SURVIVAL, EMOTE_FRAMES,
@@ -39,7 +40,7 @@ import { initializeSurvival, stepSurvivalSpawns, enemyInputs, finishSurvivalStep
 
 export const EMPTY_INPUT = Object.freeze({
   left: false, right: false, down: false, jump: false, shoot: false, dash: false, throw: false,
-  block: false, emote: false, force: false, swap: false,
+  block: false, emote: false, force: false, swap: false, crouch: false,
   aimX: 0, aimY: 0,
 });
 
@@ -305,6 +306,9 @@ function resetFighterCombatState(f) {
   f.hatCooldown = 0;
   f.hatOff = false;
   f.blasterAmmo = 0;
+  f.crouching = false;
+  f.rollFrames = 0;
+  f.rollCooldown = 0;
   f.blocking = false;
   f.blockFrames = 0;
   f.blockCooldown = 0;
@@ -506,9 +510,25 @@ function stepFighter(state, fighter, input, mode) {
   const weapon = fighter.weaponId ? WEAPONS[fighter.weaponId] : null;
   updateBlock(state, fighter, input, weapon);
   if (mode.quickdraw) {
-    stepQuickdraw(state, fighter, input);
+    if (fighter.rollCooldown > 0) fighter.rollCooldown--;
+    if (fighter.rollFrames > 0) fighter.rollFrames--;
+    const rollStart = pressed(input, fighter.prevInput, 'dash') && fighter.onGround
+      && !fighter.rollFrames && !fighter.rollCooldown && !fighter.flinchFrames && !fighter.reloadFrames;
+    if (rollStart) {
+      fighter.rollFrames = QUICKDRAW.rollFrames;
+      fighter.dashFrames = 0;
+      fighter.rollCooldown = QUICKDRAW.rollCooldown;
+      fighter.dashDir = (input.right ? 1 : input.left ? -1 : fighter.facing);
+      fighter.hatFrames = 0;
+      state.events.push({type:'combatRoll',id:fighter.id,x:fighter.x,y:fighter.y,dir:fighter.dashDir});
+    }
+    fighter.crouching = Boolean(input.crouch && fighter.onGround && !input.jump && !fighter.flinchFrames && !fighter.rollFrames);
+    if (fighter.crouching) fighter.vx = clamp(fighter.vx, -QUICKDRAW.crouchSpeed, QUICKDRAW.crouchSpeed);
+    if (!fighter.rollFrames) stepQuickdraw(state, fighter, input);
     applyMovementInput(state, fighter, input, getLevel(state));
     stepFighterPhysics(state, fighter, input);
+    if (!fighter.onGround) fighter.crouching = false;
+    if (fighter.wallDir) fighter.rollFrames = 0;
     return;
   }
 
@@ -663,10 +683,15 @@ function updateAim(fighter, input) {
 function applyMovementInput(state, fighter, input, level) {
   const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const moveSpeed = fighter.moveSpeed ?? MOVE_SPEED;
+  if (fighter.rollFrames > 0) {
+    fighter.vx = fighter.dashDir * QUICKDRAW.rollSpeed;
+    return; // Rolling commits movement and keeps shooting/jumping unavailable.
+  }
 
   // Dash: a committed burst in the held direction (or facing). One per
   // cooldown; airborne dashes are limited and refresh on landing.
   if (pressed(input, fighter.prevInput, 'dash') && !fighter.blocking
+    && !(getMode(state.modeId).quickdraw && fighter.onGround)
     && fighter.dashCooldown === 0 && fighter.dashFrames === 0
     && (fighter.onGround || fighter.airDashesRemaining > 0)) {
     if (!fighter.onGround) fighter.airDashesRemaining -= 1;
@@ -682,7 +707,7 @@ function applyMovementInput(state, fighter, input, level) {
   } else if (fighter.onGround) {
     const icy = isOnIce(fighter, level);
     if (dir !== 0) {
-      const top = fighter.blocking ? moveSpeed * BLOCK_MOVE_FACTOR : moveSpeed;
+      const top = fighter.crouching ? QUICKDRAW.crouchSpeed : fighter.blocking ? moveSpeed * BLOCK_MOVE_FACTOR : moveSpeed;
       fighter.vx += dir * GROUND_ACCEL * (icy ? ICE_ACCEL_FACTOR : 1);
       fighter.vx = clamp(fighter.vx, -top, top);
     } else {
@@ -855,8 +880,9 @@ function blockSwing(state, attacker, blocker, x = (attacker.x + blocker.x) / 2, 
   }
   attacker.swingFrames = 0;
   if (parry) {
-    attacker.staggerFrames = BLOCK_STAGGER_FRAMES;
-    attacker.flinchFrames = BLOCK_STAGGER_FRAMES;
+    const stun = blocker.weaponId === 'katana' ? STEEL_PARRY_STAGGER_FRAMES : BLOCK_STAGGER_FRAMES;
+    attacker.staggerFrames = stun;
+    attacker.flinchFrames = stun;
     attacker.dashFrames = 0;
     attacker.vx = 0;
   }
@@ -901,7 +927,7 @@ function tryFire(state, fighter, input) {
 
   const baseAngle = Math.atan2(fighter.aimY, fighter.aimX);
   const muzzleX = fighter.x + fighter.aimX * weapon.barrel;
-  const muzzleY = fighter.y + GUN_MOUNT_Y + fighter.aimY * weapon.barrel;
+  const muzzleY = fighter.y + GUN_MOUNT_Y + (fighter.crouching ? 28 : 0) + fighter.aimY * weapon.barrel;
 
   for (let i = 0; i < weapon.projectileCount; i++) {
     const angle = baseAngle + (nextRandom(state) - 0.5) * 2 * weapon.spread;
@@ -1157,6 +1183,7 @@ function stepProjectiles(state) {
 
       for (const victim of Object.values(state.fighters)) {
         if (!victim.alive || victim.id === p.ownerId) continue;
+        const poseOffset = victim.crouching ? 34 : victim.rollFrames > 0 ? 32 : 0;
         if (p.weaponId === 'blaster' && sameTeam(state, state.fighters[p.ownerId], victim)) continue;
         if (p.weaponId === 'blaster' && getMode(state.modeId).blaster
           && victim.weaponId === 'saber' && (blocksFrom(victim, p.x) || (victim.masterClassId === 'sentinel' && victim.blocking))
@@ -1181,25 +1208,25 @@ function stepProjectiles(state) {
           break;
         }
         if (p.weaponId === 'revolver' && victim.hatFrames > 0 && (p.deflections ?? 0) < QUICKDRAW.maxDeflections
-          && Math.hypot(p.x - victim.x, p.y - victim.y) < QUICKDRAW.hatRadius
+          && Math.hypot(p.x - victim.x, p.y - victim.y - poseOffset - (victim.crouching ? GUN_MOUNT_Y : 0)) < QUICKDRAW.hatRadius
           && (Math.sign(p.x - victim.x) || victim.facing) === victim.facing) {
           victim.hatFrames = 0;
           p.ownerId = victim.id;p.deflections = (p.deflections ?? 0) + 1;
           p.vx = victim.aimX * weapon.projectileSpeed;p.vy = victim.aimY * weapon.projectileSpeed;
           p.x = victim.x + victim.aimX * QUICKDRAW.hatRadius;
-          p.y = victim.y + victim.aimY * QUICKDRAW.hatRadius;
+          p.y = victim.y + poseOffset + (victim.crouching ? GUN_MOUNT_Y : 0) + victim.aimY * QUICKDRAW.hatRadius;
           state.events.push({type:'bulletDeflect',id:victim.id,x:p.x,y:p.y});
           break;
         }
         // The hat sits above the hurtbox: clipping its brim is cosmetic only.
         if (p.weaponId === 'revolver' && !victim.hatOff && !p.hatMisses?.includes(victim.id)
           && Math.abs(p.x - victim.x) < 20
-          && p.y < victim.y - FIGHTER_HURTBOX.h / 2
-          && p.y > victim.y - 49) {
+          && p.y < victim.y + poseOffset - FIGHTER_HURTBOX.h / 2
+          && p.y > victim.y + poseOffset - 49) {
           victim.hatOff = true;
           (p.hatMisses ??= []).push(victim.id);
           state.events.push({ type: 'hatNearMiss', id: victim.id, x: victim.x,
-            y: victim.y - 35, dir: Math.sign(p.vx) || 1, color: victim.color });
+            y: victim.y + poseOffset - 35, dir: Math.sign(p.vx) || 1, color: victim.color });
         }
         if (!pointInFighter(p.x, p.y, victim)) continue;
         if (weapon.explosive) {
@@ -1788,8 +1815,10 @@ function outOfWorld(p, blast) {
 }
 
 function pointInFighter(x, y, fighter) {
+  const height = fighter.rollFrames > 0 ? QUICKDRAW.rollHeight : fighter.crouching ? QUICKDRAW.crouchHeight : FIGHTER_HURTBOX.h;
+  const feet = fighter.y + FIGHTER_HURTBOX.h / 2;
   return Math.abs(x - fighter.x) < FIGHTER_HURTBOX.w / 2
-    && Math.abs(y - fighter.y) < FIGHTER_HURTBOX.h / 2;
+    && y > feet - height && y < feet;
 }
 
 function circleOverlapsFighter(cx, cy, r, fighter) {

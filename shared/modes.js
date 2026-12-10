@@ -105,7 +105,7 @@ MODES.juggernaut = {
 
 MODES.quickdraw = {
   id: 'quickdraw', name: 'High Noon · Quickdraw',
-  description: 'Blind spawns, a random DRAW signal, and one-hit six-shooters. Jump and dash around slow bullets. Right-click/E flicks your hat to deflect one frontal bullet. R reloads.',
+  description: 'Blind spawns, a random DRAW signal, and one-hit six-shooters in a frontier town or aboard the Frontier Express. Shift rolls on the ground and dashes in the air. Hold C/Ctrl to crouch behind barrels. Right-click/E flicks your hat to deflect a frontal bullet. R reloads. Local P2 crouches with NumPad 3.',
   weaponSpawns: false, pickups: false, throwEnabled: false, respawn: false,
   rounds: true, winCondition: 'roundWins', equip: 'revolver', levelTag: 'western',
   quickdraw: true, finalKillSlowmo: true,

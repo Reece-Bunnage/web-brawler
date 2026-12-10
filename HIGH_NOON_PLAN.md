@@ -30,6 +30,11 @@ Saved from the December 9, 2026 discussion. Keep this roadmap when extending the
 
 ## Future playtesting roadmap
 
+Implemented follow-up: Frontier Express adds connected carriages, roof routes,
+low barrel cover and moving train scenery to the map rotation. Ground Shift is
+a combat roll; C/Left Ctrl holds crouch (local P2: NumPad 3). Both lower the
+bullet hurtbox without granting invulnerability. Air dashes and S drops remain.
+
 - More maps or weapons only after the core movement, fair spawns, readable
   projectiles and satisfying hat deflections have been playtested.
 
