@@ -6,7 +6,7 @@ runs the server, which both serves the game page and runs the authoritative
 simulation; everyone else just opens a URL.
 
 Saber Duel is the default lobby mode. Round-based modes usually end when one
-fighter or side remains, while Saber Deathmatch tracks kills over three minutes.
+fighter or side remains, while Saber Deathmatch tracks kills over 90 seconds.
 Classic and Melee Only have been removed from the mode menus.
 
 Saber modes use sci-fi arenas. High Noon rotates between its frontier town and
@@ -179,7 +179,7 @@ share the address with people you trust, and stop the server when you're done.
 
 ## Modes
 
-**Saber Deathmatch** replaces gun Deathmatch: three minutes of regular-saber
+**Saber Deathmatch** replaces gun Deathmatch: 1 minute 30 seconds of regular-saber
 FFA, with blocks, parries, throws and endless respawns. No classes, teams or
 weapon drops. Respawns choose a safe authored spawn far from living opponents,
 restore full health and saber throws, and grant exactly **one second of
@@ -221,7 +221,8 @@ and round-win settings.
 
 **High Noon · Quickdraw** is a wild-west mode for 2–8 players, rotating between
 **Dustwater Gulch** (street cover, balconies, roofs and a water tower) and
-**Frontier Express** (connected train carriages, roof routes, barrel cover,
+**Frontier Express** (connected train carriages, jumpable closed doors,
+solid rooftop chimneys, roof routes, barrel cover,
 spinning wheels and passing desert scenery). Each round
 shuffles safe spawns, starts blind, reveals the town, then waits for a random
 **DRAW!** signal. Movement and firing stay locked until that signal.

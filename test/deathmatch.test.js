@@ -12,7 +12,7 @@ assert.equal(MODES.deathmatch.name,'Saber Deathmatch');assert.equal(new Room().m
 for(let count=2;count<=8;count++) {
   const configs=Array.from({length:count},(_,i)=>({id:'p'+i}));
   const s=createInitialState(configs,7,null,'deathmatch',{teams:'always'});
-  assert.equal(s.teamRound,false);assert.equal(LEVELS[s.levelIndex].tag,'saber');assert.equal(s.matchTimer,10800);
+  assert.equal(s.teamRound,false);assert.equal(LEVELS[s.levelIndex].tag,'saber');assert.equal(s.matchTimer,5400);
   assert.ok(Object.values(s.fighters).every(f=>f.weaponId==='saber'&&!f.isMaster&&!f.masterClassId));
   assert.equal(new Set(Object.values(s.fighters).map(f=>`${f.x},${f.y}`)).size,count);
 }

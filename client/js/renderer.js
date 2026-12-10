@@ -367,6 +367,7 @@ export class Renderer {
     this.drawStage(level, state.tick ?? 0);
     if (state.modeId === 'quickdraw' && level.id !== 'frontier-express') this.drawWesternDetails(state);
     if (level.tag === 'western') this.drawBarrels(level);
+    if (level.id === 'frontier-express') this.drawTrainCover(level);
     this.drawHazards(level, state.tick ?? 0);
     for (const drop of state.drops ?? []) this.drawDrop(drop, state.tick ?? 0);
     this.stepAndDrawRagdolls(level);
@@ -750,6 +751,25 @@ export class Renderer {
     ctx.restore();
   }
 
+  drawTrainCover(level) {
+    const {ctx}=this;ctx.save();
+    for(const s of level.solids) {
+      if(s.cover==='door') {
+        ctx.fillStyle='#38251d';ctx.fillRect(s.x-3,s.y-4,s.w+6,s.h+4);
+        ctx.fillStyle='#8d542e';ctx.fillRect(s.x,s.y,s.w,s.h);
+        ctx.strokeStyle='#d4a164';ctx.lineWidth=2;
+        ctx.strokeRect(s.x+5,s.y+7,s.w-10,38);ctx.strokeRect(s.x+5,s.y+55,s.w-10,s.h-63);
+        ctx.fillStyle='#ffe2a0';ctx.beginPath();ctx.arc(s.x+s.w-6,s.y+51,3,0,Math.PI*2);ctx.fill();
+      } else if(s.cover==='chimney') {
+        ctx.fillStyle='#30393e';ctx.fillRect(s.x,s.y,s.w,s.h);
+        ctx.fillStyle='#59676b';ctx.fillRect(s.x+5,s.y+4,6,s.h-4);
+        ctx.fillStyle='#929997';ctx.fillRect(s.x,s.y+8,s.w,6);ctx.fillRect(s.x,s.y+s.h-12,s.w,6);
+        ctx.fillStyle='#222b30';ctx.fillRect(s.x-5,s.y-5,s.w+10,9);
+      }
+    }
+    ctx.restore();
+  }
+
   drawTrain(tick) {
     const {ctx}=this;ctx.save();
     // The train is the collision reference frame; scenery streams past it.
@@ -774,7 +794,6 @@ export class Renderer {
       }
       if(i<3){ctx.strokeStyle='#4d4943';ctx.lineWidth=12;line(ctx,c.x+420,787,c.x+540,787);}
     }
-    ctx.fillStyle='#32383b';ctx.fillRect(2020,398,45,102);ctx.fillRect(2008,390,69,18);
     for(let i=0;i<8;i++){
       const age=(tick+i*13)%110;ctx.fillStyle=`rgba(55,54,48,${0.28*(1-age/110)})`;
       ctx.beginPath();ctx.arc(2042-age*3,385-age*1.5,12+age*0.32,0,Math.PI*2);ctx.fill();

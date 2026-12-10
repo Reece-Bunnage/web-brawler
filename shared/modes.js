@@ -48,12 +48,12 @@ export const MODES = {
   },
   deathmatch: {
     id: 'deathmatch', name: 'Saber Deathmatch',
-    description: 'Three-minute saber FFA. Respawn with a saber and full throws, far from opponents. Respawn protection lasts exactly one second, even while attacking. Most kills wins; fewer deaths breaks a tie. Chase the marked leader and watch the final 30-second countdown.',
+    description: '90-second saber FFA. Respawn with a saber and full throws, far from opponents. Respawn protection lasts exactly one second, even while attacking. Most kills wins; fewer deaths breaks a tie. Chase the marked leader and watch the final 30-second countdown.',
     weaponSpawns: false, pickups: false, throwEnabled: false,
     equip: 'saber', levelTag: 'saber', saberThrow: true, saberDeathmatch: true,
     respawnInvulnFrames: 60,
     respawn: true, rounds: false, winCondition: 'kills',
-    matchTimeFrames: 3 * 60 * 60, // 3 minutes at 60 fps
+    matchTimeFrames: 90 * 60, // 1 minute 30 seconds at 60 fps
   },
   gungame: {
     id: 'gungame', name: 'Gun Game',

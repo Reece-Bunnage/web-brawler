@@ -174,8 +174,8 @@ try {
   const trainCanvas=document.createElement('canvas');trainCanvas.id='train-preview';trainCanvas.width=1280;trainCanvas.height=720;document.body.append(trainCanvas);
   const trainState=createInitialState(Array.from({length:8},(_,i)=>({id:'t'+i,name:'Rider '+(i+1)})),7,LEVELS.findIndex(l=>l.id==='frontier-express'),'quickdraw');
   trainState.phase='playing';trainState.tick=240;trainState.quickdraw.drawTick=0;
-  Object.assign(trainState.fighters.t0,{x:312,y:709,onGround:true,crouching:true});
-  Object.assign(trainState.fighters.t1,{x:850,y:709,onGround:true,rollFrames:12,rollCooldown:60,dashDir:1});
+  Object.assign(trainState.fighters.t0,{x:245,y:709,onGround:true,crouching:true});
+  Object.assign(trainState.fighters.t1,{x:1000,y:709,onGround:true,rollFrames:12,rollCooldown:60,dashDir:1});
   const tr=new Renderer(trainCanvas);tr.playerLabels={t0:'YOU'};tr.draw(trainState);
   const trainSnap={...trainState,fighters:Object.values(trainState.fighters)};
   const trainView=interpolateSnapshots(trainSnap,trainSnap,0.5);

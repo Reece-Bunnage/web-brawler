@@ -107,6 +107,26 @@ s.projectiles.push({id:999,ownerId:'a',weaponId:'revolver',x:barrel.x-60,y:725,v
 s=run(s,30,{}, {crouch:true});assert.equal(s.fighters.b.alive,true,'barrel stops low bullets');
 assert.equal(s.projectiles.length,0);
 
+const trainCover=LEVELS[trainIndex].solids.filter(r=>r.cover==='door'||r.cover==='chimney');
+assert.equal(trainCover.filter(r=>r.cover==='door').length,4);
+assert.equal(trainCover.filter(r=>r.cover==='chimney').length,4);
+for(const cover of trainCover)for(const direction of [-1,1]){
+  s=duel();s.levelIndex=trainIndex;
+  Object.assign(s.fighters.a,{x:140,y:709});Object.assign(s.fighters.b,{x:2060,y:709});
+  s.projectiles.push({id:999,ownerId:'a',weaponId:'revolver',x:direction>0?cover.x-32:cover.x+cover.w+32,
+    y:cover.y+cover.h/2,vx:direction*8,vy:0,life:100});
+  s=run(s,10);assert.equal(s.projectiles.length,0,`${cover.cover} blocks bullets from both sides`);
+}
+for(const door of trainCover.filter(r=>r.cover==='door')){
+  s=duel();s.levelIndex=trainIndex;
+  Object.assign(s.fighters.a,{x:door.x-50,y:709,onGround:true});Object.assign(s.fighters.b,{x:2060,y:709});
+  s=run(s,45,{jump:true,right:true});
+  assert.ok(s.fighters.a.x>door.x+door.w+15,'door remains jumpable');
+}
+for(const point of LEVELS[trainIndex].spawnPoints){
+  assert.ok(!trainCover.some(r=>point.x+15>r.x&&point.x-15<r.x+r.w&&point.y>r.y&&point.y-62<r.y+r.h),'cover does not overlap any authored spawn');
+}
+
 s=duel();const lowPredicted=structuredClone(s.fighters.b);
 for(const controls of [{crouch:true,right:true},{crouch:true},{dash:true,right:true},...Array.from({length:80},()=>({}))]){
   predictFighterStep(lowPredicted,input(controls),s.levelIndex,s.modeId,structuredClone(s.arena));s=step(s,{},controls);

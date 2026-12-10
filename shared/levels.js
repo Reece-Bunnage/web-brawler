@@ -647,6 +647,12 @@ LEVELS.push({
   solids:[
     ...[80,620,1160,1700].map(x=>({x,y:740,w:420,h:70})),
     ...[340,880,1420,1960].map(x=>({x,y:700,w:48,h:40,cover:'barrel'})),
+    // Closed carriage doors break the deck firing lane; jump or take a roof route.
+    ...[280,820,1360,1900].map(x=>({x,y:628,w:28,h:112,cover:'door'})),
+    {x:360,y:408,w:34,h:82,cover:'chimney'},
+    {x:920,y:428,w:34,h:82,cover:'chimney'},
+    {x:1450,y:388,w:34,h:82,cover:'chimney'},
+    {x:2020,y:398,w:45,h:102,cover:'chimney'},
   ],
   platforms:[
     ...[500,1040,1580].map(x=>({x,y:740,w:120,h:14})),
@@ -659,7 +665,7 @@ LEVELS.push({
     {x:1220,y:740},{x:1520,y:740},{x:1760,y:740},{x:2060,y:740},
     {x:320,y:490},{x:850,y:510},{x:1390,y:470},{x:1920,y:500}],
   dropRange:{min:120,max:2100},accent:'#6c4933',
-  mechanicHint:'Shift ground roll · C crouch behind barrels · S drop · Keep aboard the train!',
+  mechanicHint:'Doors block deck shots · Chimneys cover the roofs · Jump around cover · Shift roll · C crouch',
   theme:{sky:['#cc8d51','#f4cd96'],haze:'#9a5f3d',edge:'#c69b60',stars:false,
     suns:[{x:0.78,y:0.22,r:48,color:'#ffe7ae'}]},
 });
