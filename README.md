@@ -109,6 +109,12 @@ you catch it, and a guard (or a swinging blade) knocks it back.
 
 Saber combat has distinct sounds and callouts for blocks, perfect parries,
 clashes and guard exhaustion, plus separate saber-hit, throw and catch cues.
+Countdowns use deep pulses and a layered start impact instead of chiptune
+beeps. Jumps, double jumps, wall jumps and dashes use varied wind/energy sweeps;
+landings add boot impacts scaled to landing speed. High Noon adds boot/spur
+texture, while saber modes add energy tones. Pickups and reloads use mechanical
+clicks, and perfect parries have a short echo. These effects are generated
+locally with Web Audio; no sound downloads are required.
 The cyan meter under a fighter's health/throw indicators shows remaining
 guard time; it turns amber near exhaustion and red during recovery. An online
 **YOU** badge identifies your fighter; the shared local screen uses **P1/P2**.

@@ -1056,6 +1056,20 @@ test('saber FFA: random safe, separated spawns each round with deterministic rep
   }
 });
 
+test('landing feedback: one impact on touchdown, scaled by speed, no countdown or standing spam', () => {
+  const landFrom = (height, phase = 'playing') => {
+    let s = newState();s.phase = phase;s.countdownTimer = 1000;
+    Object.assign(s.fighters.p1, { x: 180, y: FLOOR.y - FIGHTER_HURTBOX.h / 2 - height, vy: 0, onGround: false });
+    const impacts = [];
+    for (let i = 0; i < 100; i++) { s = stepGame(s, {}, DT);impacts.push(...s.events.filter(e => e.type === 'land' && e.id === 'p1')); }
+    return impacts;
+  };
+  const low = landFrom(20), high = landFrom(200);
+  assert.equal(low.length, 1);assert.equal(high.length, 1);
+  assert.ok(high[0].impact > low[0].impact);assert.ok(high[0].impact <= 1);
+  assert.equal(landFrom(0).length, 0);assert.equal(landFrom(20, 'countdown').length, 0);
+});
+
 test('team duels: even sides, Light spawns left of Dark', () => {
   const ids = [...FOUR, 'p5', 'p6', 'p7', 'p8'];
   const s = saberRound(ids, true);

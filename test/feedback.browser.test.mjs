@@ -314,10 +314,20 @@ try {
     {type:'saberSwing',weaponId:'katana'},{type:'saberClash',weaponId:'katana'},
     {type:'saberBlock',weaponId:'katana',parry:false}];
   const samples=[];
+  const movementCues=[{type:'jump',air:false},{type:'jump',air:true},{type:'wallJump'},
+    {type:'land',impact:0.2},{type:'land',impact:1},{type:'dash'},{type:'bounce'},
+    {type:'pickup',weaponId:'blaster'},{type:'roundStart'},{type:'roundEnd'},{type:'matchEnd'}];
   const isWestern=cue=>cue.weaponId==='revolver'||['hatFlick','hatNearMiss','bulletDeflect','reload','reloadDone'].includes(cue.type);
-  for(const cue of [...cues,{type:'muted'},{type:'crowd'},{type:'westernCrowd'},{type:'westernAtmosphere'}]){
+  for(const cue of [...cues,...movementCues,
+    ...['saber','classic','quickdraw'].map(modeId=>({type:'movementPalette',modeId})),
+    {type:'countdown',modeId:'saber'},{type:'countdown',modeId:'classic'},
+    {type:'movementCrowd'},{type:'muted'},{type:'crowd'},{type:'westernCrowd'},{type:'westernAtmosphere'}]){
     const audio=new AudioManager();audio.muted=false;audio.volume=0.5;audio.unlock();
+    if(cue.modeId)audio.update({modeId:cue.modeId,phase:'playing',fighters:{}});
     if(cue.type==='muted'){audio.setMuted(true);audio.addEvent(cues[1]);}
+    else if(cue.type==='countdown')audio.update({modeId:cue.modeId,phase:'countdown',countdownTimer:180,fighters:{}});
+    else if(cue.type==='movementPalette'){for(const event of movementCues)audio.addEvent(event);}
+    else if(cue.type==='movementCrowd'){audio.update({modeId:'saber',phase:'playing',fighters:{}});for(let i=0;i<8;i++)for(const event of [{type:'jump',air:true},{type:'dash'},{type:'land',impact:1},{type:'saberBlock',parry:true}])audio.addEvent(event);}
     else if(cue.type==='crowd'){for(let i=0;i<8;i++){audio.addEvent({type:'saberSwing'});for(const event of cues.filter(c=>!isWestern(c)))audio.addEvent(event);}}
     else if(cue.type==='westernCrowd'){for(let i=0;i<8;i++)for(const event of cues.filter(isWestern))audio.addEvent(event);}
     else if(cue.type==='westernAtmosphere')audio.update(createInitialState([{id:'a'},{id:'b'}],7,null,'quickdraw'));

@@ -1,7 +1,7 @@
 // Procedural sound effects (Web Audio). No asset files — every sound is
-// synthesized from oscillators and filtered noise. Hybrid palette: retro
-// melodic cues for pickups/countdown/round stings, punchy noise+boom for
-// combat.
+// synthesized from oscillators and filtered noise. Layered wind, foley-style
+// impacts and smooth cinematic pulses keep movement and flow out of chiptune
+// territory without downloading samples.
 //
 // It consumes the SAME event stream the renderer does (addEvent), plus a
 // per-frame update(state) for continuous/stateful sounds (the sniper charge
@@ -10,6 +10,7 @@
 
 import { WEAPONS } from '/shared/weapons.js';
 import { TICK_RATE } from '/shared/constants.js';
+import { getMode } from '/shared/modes.js';
 
 const SNIPER_CHARGE = WEAPONS.sniper.chargeFrames;
 const STORE_KEY = 'brawler.audio';
@@ -26,6 +27,7 @@ export class AudioManager {
     this._lastCountSec = null;  // last countdown second beeped
     this._piano = null;
     this._westernBootStep = null;
+    this._modeId = 'classic';
 
     // Restore saved preferences.
     try {
@@ -89,9 +91,11 @@ export class AudioManager {
       case 'explosion': this._explosion(ev); break;
       case 'death': this._death(); break;
       case 'jump': this._jump(ev); break;
+      case 'wallJump': this._jump({ ...ev, air: true });break;
+      case 'land': this._land(ev);break;
       case 'dash': this._dash(); break;
       case 'bounce': this._bounce(); break;
-      case 'pickup': this._pickup(); break;
+      case 'pickup': this._pickup(ev); break;
       case 'ladderUp': this._pickup(); break;
       case 'respawn': this._respawn(); break;
       case 'bombArm': this._bombPass(); break;
@@ -122,8 +126,8 @@ export class AudioManager {
         this._noise({ duration: 0.12, type: 'bandpass', freq: 2400, freqEnd: 700, gain: 0.12 });break;
       case 'weaponSwap': this._tone({freq:350,freqEnd:550,type:'triangle',decay:0.06,gain:0.08});break;
       case 'bulletDeflect': this._steelClash();break;
-      case 'reload': this._tone({freq:180,type:'triangle',decay:0.07,gain:0.16});break;
-      case 'reloadDone': this._tone({freq:600,freqEnd:250,type:'square',decay:0.06,gain:0.1});break;
+      case 'reload': this._mechanism(false);break;
+      case 'reloadDone': this._mechanism(true);break;
       case 'dryFire': if(this._throttle('dryFire',0.15))this._noise({duration:0.025,type:'highpass',freq:2500,gain:0.12});break;
       case 'roundEnd': this._roundEnd(); break;
       case 'matchEnd': this._matchEnd(); break;
@@ -132,6 +136,7 @@ export class AudioManager {
 
   // Continuous / stateful sounds, driven each rendered frame.
   update(state) {
+    if (state) this._modeId = state.modeId;
     if (!state) { this._westernDrawRound = null;this._lastCountSec = null;this._westernBootStep = null; }
     if (!this.ctx || this.muted || !state) { this._stopWhine(); this._stopPiano(); return; }
     this._updateWesternMusic(state);
@@ -206,23 +211,54 @@ export class AudioManager {
   // --- Movement --------------------------------------------------------------
 
   _jump(ev) {
-    this._tone({ freq: ev.air ? 420 : 300, freqEnd: ev.air ? 680 : 520, type: 'square', decay: 0.09, gain: 0.16 });
+    const pitch = 0.94 + Math.random() * 0.12;
+    const sciFi = getMode(this._modeId).saberThrow;
+    this._noise({duration:ev.air?0.23:0.15,attack:0.025,type:'bandpass',freq:(ev.air?850:550)*pitch,
+      freqEnd:ev.air?2600:1500,q:0.65,gain:ev.air?0.32:0.28});
+    if (!ev.air) this._boot(0.85);
+    if (sciFi || ev.air) this._tone({freq:ev.air?150:110,freqEnd:ev.air?310:180,
+      type:'sine',attack:0.025,decay:0.16,gain:0.14});
   }
 
   _dash() {
-    this._noise({ duration: 0.12, type: 'bandpass', freq: 700, freqEnd: 2400, q: 1.5, gain: 0.22 });
+    const pitch = 0.94 + Math.random() * 0.12;
+    this._noise({ duration:0.22,attack:0.025,type:'bandpass',freq:400*pitch,freqEnd:2600*pitch,q:0.7,gain:0.32 });
+    this._tone({freq:140*pitch,freqEnd:45,type:'sine',attack:0.015,decay:0.2,gain:0.16});
+    if(this._modeId==='quickdraw')this._noise({duration:0.14,type:'highpass',freq:1600,gain:0.12});
+  }
+
+  _boot(strength = 1) {
+    const western = this._modeId === 'quickdraw';
+    const pitch = 0.93 + Math.random() * 0.14;
+    this._noise({duration:0.09,type:'lowpass',freq:(western?900:1400)*pitch,gain:0.26*strength});
+    this._tone({freq:95*pitch,freqEnd:45,type:'sine',decay:0.09,gain:0.2*strength});
+    if(western)this._tone({freq:1850*pitch,freqEnd:1400,type:'sine',decay:0.08,gain:0.055*strength});
+  }
+
+  _land(ev) {
+    this._boot(0.7 + Math.max(0, Math.min(1, ev.impact ?? 0.4)) * 0.9);
+    if((ev.impact??0)>0.65)this._noise({duration:0.18,type:'lowpass',freq:500,freqEnd:180,gain:0.22});
   }
 
   _bounce() {
-    // Springy boing: quick pitch up then settle.
-    this._tone({ freq: 260, freqEnd: 720, type: 'triangle', attack: 0.005, decay: 0.14, gain: 0.28 });
+    this._noise({duration:0.2,type:'bandpass',freq:350,freqEnd:2300,q:0.7,gain:0.32});
+    this._tone({freq:90,freqEnd:380,type:'sine',attack:0.02,decay:0.22,gain:0.24});
   }
 
-  // --- Pickups & flow (retro melodic cues) -----------------------------------
+  // --- Pickups & flow -------------------------------------------------------
 
-  _pickup() {
-    this._tone({ freq: 523, type: 'square', decay: 0.08, gain: 0.2 });          // C5
-    this._tone({ freq: 784, type: 'square', decay: 0.1, gain: 0.2, t: 0.07 });  // G5
+  _pickup(ev = {}) {
+    this._mechanism(false);
+    if (ev.weaponId === 'blaster' || getMode(this._modeId).saberThrow) {
+      this._tone({freq:160,freqEnd:700,type:'sine',attack:0.02,decay:0.22,gain:0.16,t:0.07});
+    } else this._tone({freq:420,freqEnd:630,type:'sine',attack:0.01,decay:0.14,gain:0.18,t:0.07});
+  }
+
+  _mechanism(ready) {
+    this._noise({duration:0.045,type:'highpass',freq:1800,gain:0.24});
+    this._noise({duration:0.07,type:'bandpass',freq:900,freqEnd:450,q:1.4,gain:0.22,t:0.075});
+    this._tone({freq:ready?190:135,freqEnd:65,type:'sine',decay:0.07,gain:0.14,t:0.075});
+    if(ready && getMode(this._modeId).saberThrow)this._tone({freq:260,freqEnd:520,type:'sine',decay:0.12,gain:0.1,t:0.1});
   }
 
   _respawn() {
@@ -276,6 +312,8 @@ export class AudioManager {
     this._tone({ freq: 1047, type: 'sine', decay: 0.14, gain: 0.3 });
     this._tone({ freq: 1568, type: 'triangle', decay: 0.19, gain: 0.22, t: 0.045 });
     this._noise({ duration: 0.055, type: 'highpass', freq: 4000, gain: 0.12 });
+    this._tone({freq:1047,type:'sine',decay:0.18,gain:0.075,t:0.13});
+    this._tone({freq:1568,type:'sine',decay:0.15,gain:0.035,t:0.23});
   }
 
   _guardBreak() {
@@ -311,15 +349,19 @@ export class AudioManager {
 
   _go() {
     this._lastCountSec = null;
-    this._tone({ freq: 880, type: 'square', decay: 0.28, gain: 0.3 });          // A5, longer
+    const sciFi = getMode(this._modeId).saberThrow;
+    this._tone({freq:125,freqEnd:45,type:'sine',attack:0.01,decay:0.4,gain:0.38});
+    this._noise({duration:0.24,attack:0.015,type:'bandpass',freq:sciFi?650:1800,freqEnd:sciFi?3200:350,q:0.8,gain:0.3});
+    if(sciFi)this._tone({freq:210,freqEnd:650,type:'sine',attack:0.02,decay:0.25,gain:0.2});
+    else this._tone({freq:760,freqEnd:520,type:'sine',decay:0.2,gain:0.18});
   }
 
   _roundEnd() {
-    [523, 659, 784].forEach((f, i) => this._tone({ freq: f, type: 'square', decay: 0.16, gain: 0.22, t: i * 0.1 }));
+    [262, 330, 392].forEach((f, i) => this._tone({ freq: f, type: 'sine', attack:0.015, decay: 0.3, gain: 0.22, t: i * 0.1 }));
   }
 
   _matchEnd() {
-    [523, 659, 784, 1047].forEach((f, i) => this._tone({ freq: f, type: 'square', decay: 0.22, gain: 0.24, t: i * 0.12 }));
+    [262, 330, 392, 523].forEach((f, i) => this._tone({ freq: f, type: 'sine', attack:0.015, decay: 0.4, gain: 0.24, t: i * 0.12 }));
   }
 
   // --- Continuous ------------------------------------------------------------
@@ -427,7 +469,11 @@ export class AudioManager {
       const sec = Math.ceil((state.countdownTimer ?? 0) / TICK_RATE);
       if (sec !== this._lastCountSec && sec > 0) {
         this._lastCountSec = sec;
-        this._tone({ freq: 440, type: 'square', decay: 0.12, gain: 0.22 });
+        const build = Math.max(0, Math.min(2, 3 - sec));
+        const sciFi = getMode(state.modeId).saberThrow;
+        this._tone({freq:85+build*18,freqEnd:50+build*10,type:'sine',attack:0.012,decay:0.35,gain:0.26+build*0.035});
+        this._noise({duration:0.12,type:'lowpass',freq:sciFi?800:1300,gain:0.18});
+        if(sciFi)this._tone({freq:340+build*70,type:'sine',attack:0.02,decay:0.28,gain:0.13});
       }
     } else {
       this._lastCountSec = null;
@@ -453,7 +499,7 @@ export class AudioManager {
     osc.stop(end + 0.02);
   }
 
-  _noise({ duration = 0.15, type = 'lowpass', freq = 1000, freqEnd, q = 1, gain = 0.3, t = 0 }) {
+  _noise({ duration = 0.15, attack = 0.005, type = 'lowpass', freq = 1000, freqEnd, q = 1, gain = 0.3, t = 0 }) {
     const ctx = this.ctx;
     const t0 = ctx.currentTime + t;
     const end = t0 + duration;
@@ -466,10 +512,10 @@ export class AudioManager {
     filter.Q.value = q;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.005);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, end);
     src.connect(filter).connect(g).connect(this.master);
-    src.start(t0);
+    src.start(t0, Math.random() * Math.max(0, this.noiseBuffer.duration - duration - 0.02));
     src.stop(end + 0.02);
   }
 

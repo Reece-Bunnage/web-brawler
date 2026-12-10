@@ -727,6 +727,7 @@ function applyMovementInput(state, fighter, input, level) {
 
 function stepFighterPhysics(state, fighter, input) {
   const level = getLevel(state);
+  const wasGrounded = fighter.onGround;
   if (fighter.dashFrames > 0) {
     // Dashing: gravity is suspended, the burst is purely horizontal.
     fighter.dashFrames -= 1;
@@ -741,7 +742,12 @@ function stepFighterPhysics(state, fighter, input) {
   }
   fighter.x += fighter.vx;
   fighter.y += fighter.vy;
+  const landingSpeed = fighter.vy;
   resolveStageCollision(fighter, level);
+  if (state.phase === 'playing' && !wasGrounded && fighter.onGround && landingSpeed > 2.5 && !fighter.bounced) {
+    state.events.push({ type: 'land', id: fighter.id, x: fighter.x, y: fighter.y,
+      impact: Math.min(1, landingSpeed / TERMINAL_VY) });
+  }
   if (fighter.bounced) {
     fighter.bounced = false;
     state.events.push({ type: 'bounce', id: fighter.id, x: fighter.x, y: fighter.y });
