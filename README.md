@@ -174,6 +174,17 @@ share the address with people you trust, and stop the server when you're done.
 
 ## Modes
 
+**Jedi Juggernaut** pits one saber wielder against everyone else with blaster
+rifles. Each player gets a Jedi turn before anyone repeats. The Jedi has
+150 HP in 1v1, plus 50 HP per additional opponent (450 HP against seven),
+lethal saber strikes, saber throws and timed bolt-reflecting guards.
+The squad has 100 HP each and unlimited 12-shot magazines: **R** reloads in
+1.5 seconds (**NumPad 0** for local P2); empty rifles reload automatically.
+Weapons are fixed to roles, with no drops or Tab swapping and no friendly fire.
+The Jedi starts opposite the squad. A round ends when the Jedi falls or the
+whole squad is eliminated. All squad members score a squad win, including
+fallen teammates. Colors do not decide roles. Lobby map and round-win settings apply.
+
 **Blaster Mayem** is a Saber Duel FFA variant with falling blaster rifles.
 Everyone starts with a saber. Touch a rifle to gain or refill **12 shots**,
 then press **Tab** to swap weapons (**NumPad 2** for local P2). Click/F fires

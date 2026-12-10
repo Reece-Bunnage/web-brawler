@@ -96,6 +96,13 @@ MODES.blaster = {
   weaponSpawns: true, pickups: true, blaster: true,
 };
 
+MODES.juggernaut = {
+  ...MODES.blaster,
+  id: 'juggernaut', name: 'Jedi Juggernaut', juggernaut: true,
+  description: 'One rotating Jedi faces a blaster squad. The Jedi has a saber, bolt-reflecting parries and health scaled to squad size. Troopers get rifles with unlimited 12-shot magazines: R reloads; empty rifles auto-reload. No weapon swapping or friendly fire. Every player gets a Jedi turn before anyone repeats. Local P2 reloads with NumPad 0.',
+  weaponSpawns: false, pickups: false,
+};
+
 MODES.quickdraw = {
   id: 'quickdraw', name: 'High Noon · Quickdraw',
   description: 'Blind spawns, a random DRAW signal, and one-hit six-shooters. Jump and dash around slow bullets. Right-click/E flicks your hat to deflect one frontal bullet. R reloads.',

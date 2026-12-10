@@ -1718,7 +1718,12 @@ export class Renderer {
     fighters.forEach((f, i) => {
       const x = startX + i * slotW;
       const y = STAGE.height - 74;
-      if (mode.blaster) {
+      if (mode.juggernaut) {
+        ctx.fillStyle='rgba(10,25,40,0.92)';ctx.fillRect(x+8,y-38,slotW-16,34);
+        ctx.fillStyle=f.isJedi?'#ffb99f':'#89f5ff';ctx.font='bold 11px system-ui';
+        ctx.fillText(f.isJedi?'JEDI · REFLECT & HUNT':`SQUAD · ${f.blasterAmmo}/12`,x+14,y-23);
+        ctx.font='10px system-ui';ctx.fillText(f.isJedi?'Timed block · reflect':f.reloadFrames?`Reloading · ${(f.reloadFrames/TICK_RATE).toFixed(1)}s`:`${this.playerLabels[f.id]==='P2'?'Num0':'R'} · reload`,x+14,y-10);
+      } else if (mode.blaster) {
         ctx.fillStyle='rgba(10,25,40,0.92)';ctx.fillRect(x+8,y-38,slotW-16,34);
         ctx.fillStyle=f.weaponId==='blaster'?'#89f5ff':'#cdd3ea';ctx.font='bold 11px system-ui';
         ctx.fillText(f.weaponId==='blaster'?`RIFLE · ${f.blasterAmmo}/12`:`SABER · Rifle ${f.blasterAmmo}/12`,x+14,y-23);
@@ -1757,7 +1762,7 @@ export class Renderer {
       ctx.fillStyle = f.color;
       ctx.font = compact ? 'bold 12px system-ui' : 'bold 14px system-ui';
       const marker = this.playerLabels[f.id];
-      const label = (marker ? `${marker} · ` : '') + (side ? `${side.symbol} ` : '') + f.name
+      const label = (marker ? `${marker} · ` : '') + (mode.juggernaut ? (f.isJedi?'JEDI · ':'') : side ? `${side.symbol} ` : '') + f.name
         + (f.weaponId ? ` · ${WEAPONS[f.weaponId].name}` : '');
       ctx.fillText(fitText(ctx, label, slotW - 36), x + 20, y + 21);
 
@@ -1866,7 +1871,12 @@ export class Renderer {
       STAGE.width / 2, STAGE.height / 2 - 90);
     ctx.font = 'bold 110px system-ui';
     ctx.fillText(seconds > 0 ? String(seconds) : 'GO!', STAGE.width / 2, STAGE.height / 2);
-    if (state.teamRound) {
+    if (mode.juggernaut) {
+      const jedi = Object.values(state.fighters).find(f=>f.isJedi);
+      ctx.font='bold 28px system-ui';ctx.fillStyle='#ffb99f';ctx.fillText('JEDI JUGGERNAUT',STAGE.width/2,STAGE.height/2-140);
+      ctx.font='bold 22px system-ui';ctx.fillStyle='#ffffff';
+      ctx.fillText(`${jedi?.name ?? 'Jedi'} · ${jedi?.maxHp ?? 0} HP vs BLASTER SQUAD`,STAGE.width/2,STAGE.height/2+145);
+    } else if (state.teamRound) {
       ctx.font = 'bold 30px system-ui';
       ctx.fillStyle = TEAM_COLORS.light.color;
       ctx.fillText('TEAM DUEL', STAGE.width / 2, STAGE.height / 2 - 140);
@@ -1909,7 +1919,8 @@ export class Renderer {
       const own = this.playerLabels[f.id];
       const side = state.survival ? { symbol: '▲', color: '#8fe9ff' } : state.teamRound ? TEAM_COLORS[f.team] : null;
       if (!own && !side) continue;
-      const text = own ? own + (side ? ` · ${side.symbol} ${state.survival ? 'ALLY' : f.team.toUpperCase()}` : '') : side.symbol;
+      const role = getMode(state.modeId).juggernaut ? (f.isJedi ? 'JEDI' : 'SQUAD') : state.survival ? 'ALLY' : f.team?.toUpperCase();
+      const text = own ? own + (side ? ` · ${side.symbol} ${role}` : '') : getMode(state.modeId).juggernaut ? role : side.symbol;
       ctx.font = own ? 'bold 14px system-ui' : 'bold 16px system-ui';
       const width = ctx.measureText(text).width + 16;
       const point = this.camera.worldToScreen(f.x, f.y - FIGHTER_HURTBOX.h / 2 - 58);
@@ -2000,7 +2011,8 @@ export class Renderer {
     ctx.fillStyle = side ? side.color : winner ? winner.color : '#ffffff';
     ctx.font = 'bold 54px system-ui';
     ctx.textAlign = 'center';
-    const text = side ? `The ${side.label.toLowerCase().replace(/^\w/, (c) => c.toUpperCase())} wins the round!`
+    const text = getMode(state.modeId).juggernaut && side ? (state.roundWinnerTeam === 'dark' ? 'The Jedi takes the round!' : 'The blaster squad wins!')
+      : side ? `The ${side.label.toLowerCase().replace(/^\w/, (c) => c.toUpperCase())} wins the round!`
       : winner ? `${winner.name} takes the round!` : 'DRAW!';
     ctx.fillText(text, STAGE.width / 2, STAGE.height / 2);
     this.drawRoundHighlights(state, STAGE.height / 2 + 58);

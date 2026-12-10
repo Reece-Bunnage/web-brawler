@@ -50,7 +50,7 @@ export class AudioManager {
       limiter.threshold.value = -14;
       limiter.knee.value = 12;
       limiter.ratio.value = 8;
-      limiter.attack.value = 0.003;
+      limiter.attack.value = 0.001;
       limiter.release.value = 0.12;
       this.master.connect(limiter).connect(this.ctx.destination);
       this.noiseBuffer = this._makeNoise();

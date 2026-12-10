@@ -226,7 +226,8 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     group.appendChild(colors);groups.appendChild(group);
   }
   picker.appendChild(groups);
-  if (modeId === 'quickdraw') picker.appendChild(el('p', 'hint', 'Your color identifies your cowboy and bullet tracers. Every cowboy fights for themselves.'));
+  if (getMode(modeId).juggernaut) picker.appendChild(el('p', 'hint', 'Colors are cosmetic. The Jedi role rotates fairly each round, regardless of your color side.'));
+  else if (modeId === 'quickdraw') picker.appendChild(el('p', 'hint', 'Your color identifies your cowboy and bullet tracers. Every cowboy fights for themselves.'));
   else if (!getMode(modeId).allMasters) picker.appendChild(el('p', 'hint', 'Your color sets your fighter, saber and team side. Purple fights for Light; Yellow fights for Dark.'));
   box.appendChild(picker);
   const bothSides = canFormTeams(players);

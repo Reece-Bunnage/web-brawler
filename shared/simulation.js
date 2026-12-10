@@ -196,7 +196,7 @@ function resetFightersForRound(state) {
     const byX = [...spawnPoints].sort((a, b) => a.x - b.x);
     const light = list.filter((f) => f.team === 'light');
     const dark = list.filter((f) => f.team === 'dark');
-    if (list.length % 2 === 1) {
+    if (!mode.juggernaut && list.length % 2 === 1) {
       const smaller = light.length < dark.length ? light : dark;
       const master = smaller[Math.floor(nextRandom(state) * smaller.length)];
       master.isMaster = true;
@@ -209,13 +209,14 @@ function resetFightersForRound(state) {
     const spawn = spawnPoints[i % spawnPoints.length];
     f.x = spawn.x;
     f.y = spawn.y - FIGHTER_HURTBOX.h / 2; // spawn.y is a feet position
-    f.facing = i % 2 === 0 ? 1 : -1;
+    f.facing = mode.juggernaut ? (f.isJedi ? -1 : 1) : i % 2 === 0 ? 1 : -1;
     f.aimX = f.facing;
     f.aimY = 0;
     f.bombImmunity = 0;
     resetFighterCombatState(f);
     // Gun game hands you your ladder rung, saber duel its saber; else fists.
     f.weaponId = mode.ladder ? mode.ladder[f.ladderLevel] : (mode.equip ?? null);
+    if (mode.juggernaut && !f.isJedi) { f.weaponId = 'blaster';f.blasterAmmo = WEAPONS.blaster.magazine; }
   });
 }
 
@@ -224,11 +225,22 @@ function assignTeams(state, mode, list) {
   state.teamRound = false;
   for (const f of list) {
     f.team = null;
+    f.isJedi = false;
     f.isMaster = Boolean(mode.allMasters);
     f.masterClassId = mode.allMasters ? masterClass(f.classId).id : null;
     if (mode.saberThrow) f.maxHp = f.isMaster ? MAX_HP * 2 : MAX_HP;
   }
   const ev = mode.teamEvent;
+  if (mode.juggernaut && list.length >= 2) {
+    const fewestTurns = Math.min(...list.map(f => f.jediTurns ?? 0));
+    const eligible = list.filter(f => (f.jediTurns ?? 0) === fewestTurns);
+    const jedi = eligible[Math.floor(nextRandom(state) * eligible.length)];
+    jedi.isJedi = true;jedi.jediTurns = (jedi.jediTurns ?? 0) + 1;
+    jedi.maxHp = 150 + 50 * (list.length - 2);
+    for (const f of list) f.team = f.isJedi ? 'dark' : 'light';
+    state.teamRound = true;
+    return;
+  }
   const policy = state.settings.teams;
   if (!ev || policy === 'off' || list.length < 2) return;
   const chosen = list.every(f => f.preferredSide);
@@ -458,7 +470,18 @@ function stepFighter(state, fighter, input, mode) {
     return;
   }
   updateAim(fighter, input);
-  if (mode.blaster && pressed(input, fighter.prevInput, 'swap')
+  if (mode.juggernaut && !fighter.isJedi) {
+    if (fighter.reloadFrames > 0) {
+      if (--fighter.reloadFrames === 0) {
+        fighter.blasterAmmo = WEAPONS.blaster.magazine;
+        state.events.push({ type: 'reloadDone', id: fighter.id });
+      }
+    } else if (fighter.blasterAmmo === 0 || (pressed(input, fighter.prevInput, 'force') && fighter.blasterAmmo < WEAPONS.blaster.magazine)) {
+      fighter.reloadFrames = 90;
+      state.events.push({ type: 'reload', id: fighter.id });
+    }
+  }
+  if (mode.blaster && !mode.juggernaut && pressed(input, fighter.prevInput, 'swap')
     && fighter.blasterAmmo > 0 && !fighter.saberOut && !fighter.swingFrames && !fighter.flinchFrames) {
     fighter.weaponId = fighter.weaponId === 'blaster' ? 'saber' : 'blaster';
     fighter.blocking = false;fighter.blockFrames = 0;
@@ -860,7 +883,7 @@ function tryFire(state, fighter, input) {
     fighter.ammo--;
   }
   if (weapon.id === 'blaster') {
-    if (fighter.blasterAmmo <= 0) return;
+    if (fighter.blasterAmmo <= 0 || fighter.reloadFrames > 0) return;
     fighter.blasterAmmo--;
   }
   fighter.fireCooldown = weapon.fireCooldown;
@@ -888,7 +911,7 @@ function tryFire(state, fighter, input) {
   fighter.vy -= fighter.aimY * weapon.recoil;
 
   state.events.push({ type: 'shot', id: fighter.id, weaponId: weapon.id, x: muzzleX, y: muzzleY });
-  if (weapon.id === 'blaster' && fighter.blasterAmmo === 0) {
+  if (weapon.id === 'blaster' && fighter.blasterAmmo === 0 && !getMode(state.modeId).juggernaut) {
     fighter.weaponId = 'saber';
     state.events.push({ type: 'weaponSwap', id: fighter.id, weaponId: 'saber' });
   }
@@ -1127,6 +1150,7 @@ function stepProjectiles(state) {
 
       for (const victim of Object.values(state.fighters)) {
         if (!victim.alive || victim.id === p.ownerId) continue;
+        if (p.weaponId === 'blaster' && sameTeam(state, state.fighters[p.ownerId], victim)) continue;
         if (p.weaponId === 'blaster' && getMode(state.modeId).blaster
           && victim.weaponId === 'saber' && blocksFrom(victim, p.x)
           && Math.hypot(p.x - victim.x, p.y - victim.y - GUN_MOUNT_Y) < 38) {

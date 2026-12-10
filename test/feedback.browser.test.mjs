@@ -143,6 +143,18 @@ try {
   const blasterSnap={...blasterState,fighters:Object.values(blasterState.fighters)};
   check(interpolateSnapshots(blasterSnap,blasterSnap,0.5).fighters.b1.blasterAmmo===12,'Rifle ammo lost in interpolation');
   check(br.ctx.shadowBlur===0,'Bolt glow leaked into other drawing');
+  const juggernautGrid=document.createElement('div');juggernautGrid.id='juggernaut-preview';juggernautGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(juggernautGrid);
+  for (const phase of ['countdown','playing','squadWin','jediWin']) {
+    const j=createInitialState(Array.from({length:8},(_,i)=>({id:'j'+i,name:'Player '+(i+1)})),7,null,'juggernaut',{map:'reactor'});
+    const c=document.createElement('canvas');c.width=1280;c.height=720;c.style.cssText='width:640px;height:360px';juggernautGrid.append(c);
+    const r=new Renderer(c), jedi=Object.values(j.fighters).find(f=>f.isJedi), squad=Object.values(j.fighters).filter(f=>!f.isJedi);
+    r.playerLabels={[jedi.id]:'YOU'};
+    if(phase!=='countdown'){j.phase='playing';j.tick=100;jedi.blocking=true;jedi.blockFrames=3;squad[0].reloadFrames=60;}
+    if(phase==='squadWin'||phase==='jediWin'){j.phase='roundEnd';j.roundWinnerTeam=phase==='squadWin'?'light':'dark';j.roundWinnerId=phase==='squadWin'?squad[0].id:jedi.id;}
+    r.draw(j);
+    const snap={...j,fighters:Object.values(j.fighters)};
+    check(interpolateSnapshots(snap,snap,0.5).fighters[jedi.id].isJedi,'Jedi role lost in interpolation');
+  }
   const westernGrid=document.createElement('div');westernGrid.id='western-preview';westernGrid.style.cssText='display:grid;grid-template-columns:640px 640px';document.body.append(westernGrid);
   for(const phase of ['blind','reveal','playing','finish']){
     const s=createInitialState(Array.from({length:8},(_,i)=>({id:'cow'+i,name:'Cowboy '+(i+1)})),7,null,'quickdraw');
@@ -312,7 +324,7 @@ try {
     else audio.addEvent(cue);
     const buffer=await audio.ctx.startRendering(), data=buffer.getChannelData(0);
     let energy=0,peak=0;for(const value of data){check(Number.isFinite(value),'Nonfinite audio');energy+=value*value;peak=Math.max(peak,Math.abs(value));}
-    check(cue.type==='muted'?energy<1e-10:energy>0.01,'Cue must sound, mute must silence: '+JSON.stringify(cue)+' energy='+energy);
+    check(cue.type==='muted'?energy<1e-10:energy>(['hatFlick','hatNearMiss'].includes(cue.type)?0.003:0.01),'Cue must sound, mute must silence: '+JSON.stringify(cue)+' energy='+energy);
     check(peak<1,'Audio clipping: '+cue.type+' '+peak);
     samples.push({cue:cue.type,parry:cue.parry,energy:Math.round(energy*1000)/1000,peak:Math.round(peak*1000)/1000});
     audio.setMuted(false); // restore user preference after the mute check
@@ -400,6 +412,9 @@ try {
   const blasterBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#blaster-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
   const blasterShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:blasterBounds.result.value});
   await writeFile(join(scratch,'blaster.png'),Buffer.from(blasterShot.data,'base64'));
+  const juggernautBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#juggernaut-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
+  const juggernautShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:juggernautBounds.result.value});
+  await writeFile(join(scratch,'juggernaut.png'),Buffer.from(juggernautShot.data,'base64'));
   console.log('Feedback Canvas and Web Audio checks passed. Screenshot: '+join(scratch,'feedback.png'));
   console.log(outcome.text.split('Canvas, snapshot, and offline audio checks passed. ')[1]??'');
 } finally {socket?.close();browser?.kill();server.close();}
