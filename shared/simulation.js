@@ -158,7 +158,7 @@ function resetFightersForRound(state) {
   let spawnPoints = getLevel(state).spawnPoints;
   let list = Object.values(state.fighters);
   assignTeams(state, mode, list);
-  if ((mode.id === 'saber' || mode.blaster) && !state.teamRound) {
+  if ((mode.id === 'saber' || mode.blaster || mode.saberDeathmatch) && !state.teamRound) {
     // Choose from authored safe points, starting randomly and spreading the
     // remaining players away from their nearest opponent (especially in 2–4P).
     const candidates = [...spawnPoints];
@@ -1398,7 +1398,8 @@ function stepRespawns(state, mode) {
     resetFighterCombatState(f);
     f.x = spawn.x;
     f.y = spawn.y - FIGHTER_HURTBOX.h / 2;
-    f.invulnFrames = SPAWN_INVULN_FRAMES;
+    // Respawns step before fighters; account for this tick's first decrement.
+    f.invulnFrames = mode.respawnInvulnFrames != null ? mode.respawnInvulnFrames + 1 : SPAWN_INVULN_FRAMES;
     f.weaponId = mode.ladder ? mode.ladder[f.ladderLevel] : (mode.equip ?? null);
     state.events.push({ type: 'respawn', id: f.id, x: f.x, y: f.y });
   }
@@ -1407,14 +1408,24 @@ function stepRespawns(state, mode) {
 // Deterministic (no RNG — the cursor must stay in lockstep with classic):
 // the spawn point farthest from the nearest living enemy, ties to lowest index.
 function pickRespawnPoint(state, fighter) {
-  const points = getLevel(state).spawnPoints;
+  let points = getLevel(state).spawnPoints;
+  if (getMode(state.modeId).saberDeathmatch) {
+    const safe = points.filter(p => !(getLevel(state).hazards ?? []).some(h => {
+      const f = { x:p.x, y:p.y-FIGHTER_HURTBOX.h/2 };
+      return h.type === 'lava' ? rectOverlapsFighter(h,f) : h.type === 'saw' && circleOverlapsFighter(h.x,h.y,h.r,f);
+    }));
+    points = [...(safe.length ? safe : points)];
+    for (let i=points.length-1;i>0;i--) {
+      const j=Math.floor(nextRandom(state)*(i+1));[points[i],points[j]]=[points[j],points[i]];
+    }
+  }
   const enemies = Object.values(state.fighters)
     .filter((f) => f.alive && f.id !== fighter.id);
   let best = points[0];
   let bestDist = -1;
   for (const p of points) {
     const d = enemies.length
-      ? Math.min(...enemies.map((e) => Math.hypot(e.x - p.x, e.y - p.y)))
+      ? Math.min(...enemies.map((e) => Math.hypot(e.x - p.x, e.y + FIGHTER_HURTBOX.h/2 - p.y)))
       : Infinity;
     if (d > bestDist) { bestDist = d; best = p; }
   }

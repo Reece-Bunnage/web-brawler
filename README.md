@@ -1,17 +1,16 @@
 # Stick Fight Web
 
-A 2–8 player Stick Fight-style arena game for the browser. Colored stick
-figures, guns raining from the sky, and last-man-standing rounds. One machine
+A 2–8 player arena game for the browser, with saber duels, blaster battles,
+wild-west showdowns and co-op sword survival. One machine
 runs the server, which both serves the game page and runs the authoritative
 simulation; everyone else just opens a URL.
 
-Punch or shoot the other sticks until you're the only one left — that's a
-round. First to **5 rounds** wins the match. Guns parachute in every few
-seconds; walk over one to grab it. Watch the bazooka: the blast hurts you too.
+Saber Duel is the default lobby mode. Round-based modes usually end when one
+fighter or side remains, while Saber Deathmatch tracks kills over three minutes.
+Classic and Melee Only have been removed from the mode menus.
 
-The map changes every round. Most modes rotate through **Classic**, **Twin
-Towers** (mind the gap), **Islands**, **The Pit**, **Skyline**, **The
-Canyon**, **Sawmill**, **The Foundry**, and **The Gauntlet**.
+Saber modes use sci-fi arenas. High Noon rotates between its frontier town and
+train. Gun Game and Hot Potato use the original gun arenas.
 
 **Sword Survival (prototype)** is a cooperative sword mode for **1–8 players
 online**, or two players sharing a keyboard locally. Everyone fights on the
@@ -179,6 +178,15 @@ Either way you are exposing a server on your machine to the internet — only
 share the address with people you trust, and stop the server when you're done.
 
 ## Modes
+
+**Saber Deathmatch** replaces gun Deathmatch: three minutes of regular-saber
+FFA, with blocks, parries, throws and endless respawns. No classes, teams or
+weapon drops. Respawns choose a safe authored spawn far from living opponents,
+restore full health and saber throws, and grant exactly **one second of
+protection**. Attacking does **not** cancel or extend that protection.
+Most kills wins; fewer deaths breaks a tie, and an exact tie is a draw.
+The leader (or tied leaders) gets a visible marker. The final 30 seconds have
+an urgent countdown, with audio cues at the warning and closing seconds.
 
 **Jedi Juggernaut** pits one saber wielder against everyone else with blaster
 rifles. Each player gets a Jedi turn before anyone repeats. The Jedi has

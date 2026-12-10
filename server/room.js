@@ -16,7 +16,7 @@ export class Room {
     this.bySocket = new Map();  // socket → playerId
     this.hostId = null;
     this.nextPlayerNum = 1;
-    this.modeId = 'classic';    // host-selected game mode for the next match
+    this.modeId = 'saber';      // host-selected game mode for the next match
     this.settings = normalizeSettings();
     this.game = null;           // GameServer while a match is running
     this.chatHistory = [];

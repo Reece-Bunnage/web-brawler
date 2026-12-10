@@ -28,6 +28,7 @@ export class AudioManager {
     this._piano = null;
     this._westernBootStep = null;
     this._modeId = 'classic';
+    this._lastMatchSec = null;
 
     // Restore saved preferences.
     try {
@@ -138,11 +139,12 @@ export class AudioManager {
   // Continuous / stateful sounds, driven each rendered frame.
   update(state) {
     if (state) this._modeId = state.modeId;
-    if (!state) { this._westernDrawRound = null;this._lastCountSec = null;this._westernBootStep = null; }
+    if (!state) { this._westernDrawRound = null;this._lastCountSec = null;this._westernBootStep = null;this._lastMatchSec = null; }
     if (!this.ctx || this.muted || !state) { this._stopWhine(); this._stopPiano(); return; }
     this._updateWesternMusic(state);
     this._updateWhine(state);
     this._updateCountdown(state);
+    this._updateMatchClock(state);
   }
 
   // --- Combat ----------------------------------------------------------------
@@ -478,6 +480,19 @@ export class AudioManager {
       }
     } else {
       this._lastCountSec = null;
+    }
+  }
+
+  _updateMatchClock(state) {
+    if (!getMode(state.modeId).saberDeathmatch || state.phase !== 'playing') {
+      this._lastMatchSec = null;return;
+    }
+    const sec = Math.ceil((state.matchTimer ?? 0) / TICK_RATE);
+    if(sec === this._lastMatchSec)return;
+    const previous = this._lastMatchSec;this._lastMatchSec = sec;
+    if(sec>0 && sec<=30 && ((previous == null || previous>30) || sec===20 || sec<=10)) {
+      this._tone({freq:sec<=10?160:110,freqEnd:65,type:'sine',attack:0.01,decay:0.22,gain:0.24});
+      this._tone({freq:sec<=10?650:440,type:'sine',decay:0.12,gain:0.12});
     }
   }
 

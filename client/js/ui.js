@@ -84,7 +84,7 @@ function standingLine(entry, mode) {
   return `${entry.name} — ${entry.roundWins} round${entry.roundWins === 1 ? '' : 's'}`;
 }
 
-export function showResults({ standings, modeId = 'classic', onRematch, onMenu, menuLabel = 'Main Menu' }) {
+export function showResults({ standings, modeId = 'saber', onRematch, onMenu, menuLabel = 'Main Menu' }) {
   const mode = getMode(modeId);
   const box = panel('RESULTS');
   if (mode.id !== 'classic') box.appendChild(el('p', 'hint', mode.name));
@@ -127,7 +127,7 @@ export function showNamePrompt({ onSubmit }) {
 }
 
 // Re-rendered from authoritative lobby state so everyone sees the same picks.
-export function showLobby({ players, hostId, yourId, modeId = 'classic', settings,
+export function showLobby({ players, hostId, yourId, modeId = 'saber', settings,
   onReady, onStart, onModeChange, onSettingsChange, onColorChange, onClassChange }) {
   const previousPanel = root.querySelector('.lobby-panel');
   const scrollTop = previousPanel?.scrollTop ?? 0;
@@ -165,10 +165,11 @@ export function showLobby({ players, hostId, yourId, modeId = 'classic', setting
     const choices = [
       ['roundWins', 'Match length', [[5, 'First to 5'], [10, 'First to 10']]],
       ['teams', 'Rounds', [['mixed', 'Mixed: solo + team rounds'], ['off', 'Free-for-all only'], ['always', 'Light vs Dark every round']]],
-      ['map', 'Arena', [['random', 'Rotate arenas'], ...SABER_MAPS.map(l => [l.id, l.name])]],
+      ['map', 'Arena', [['random', getMode(modeId).rounds ? 'Rotate arenas' : 'Random arena'], ...SABER_MAPS.map(l => [l.id, l.name])]],
     ];
     for (const [key, title, options] of choices) {
       if (key === 'teams' && !getMode(modeId).teamEvent) continue;
+      if (key === 'roundWins' && !getMode(modeId).rounds) continue;
       const label = el('label', 'setting-row');
       label.appendChild(el('span', null, title));
       const select = el('select', 'mode-select');

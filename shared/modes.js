@@ -33,21 +33,25 @@ export const MODES = {
     equip: 'katana', levelTag: 'survival', survival: true, minPlayers: 1,
   },
   classic: {
+    hidden: true,
     id: 'classic', name: 'Classic',
     description: 'Last one standing wins the round. First to 5 rounds. Guns rain from the sky.',
     weaponSpawns: true, pickups: true, throwEnabled: true,
     respawn: false, rounds: true, winCondition: 'roundWins',
   },
   melee: {
+    hidden: true,
     id: 'melee', name: 'Melee Only',
     description: 'Classic rules, no guns — settle it with your fists.',
     weaponSpawns: false, pickups: false, throwEnabled: true,
     respawn: false, rounds: true, winCondition: 'roundWins',
   },
   deathmatch: {
-    id: 'deathmatch', name: 'Deathmatch',
-    description: '3 minutes, endless respawns. Most kills at the buzzer wins.',
-    weaponSpawns: true, pickups: true, throwEnabled: true,
+    id: 'deathmatch', name: 'Saber Deathmatch',
+    description: 'Three-minute saber FFA. Respawn with a saber and full throws, far from opponents. Respawn protection lasts exactly one second, even while attacking. Most kills wins; fewer deaths breaks a tie. Chase the marked leader and watch the final 30-second countdown.',
+    weaponSpawns: false, pickups: false, throwEnabled: false,
+    equip: 'saber', levelTag: 'saber', saberThrow: true, saberDeathmatch: true,
+    respawnInvulnFrames: 60,
     respawn: true, rounds: false, winCondition: 'kills',
     matchTimeFrames: 3 * 60 * 60, // 3 minutes at 60 fps
   },
@@ -110,7 +114,16 @@ MODES.quickdraw = {
   rounds: true, winCondition: 'roundWins', equip: 'revolver', levelTag: 'western',
   quickdraw: true, finalKillSlowmo: true,
 };
-export const MODE_IDS = Object.keys(MODES);
+export const MODE_IDS = Object.keys(MODES).filter(id => !MODES[id].hidden);
+
+export function killLeaders(fighters) {
+  const list = Object.values(fighters);
+  const kills = Math.max(0, ...list.map(f => f.kills ?? 0));
+  if (!kills) return [];
+  const top = list.filter(f => f.kills === kills);
+  const deaths = Math.min(...top.map(f => f.deaths ?? 0));
+  return top.filter(f => (f.deaths ?? 0) === deaths);
+}
 
 export function getMode(id) {
   return MODES[id] ?? MODES.classic;

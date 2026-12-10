@@ -10,7 +10,7 @@ import WebSocket from 'ws';
 
 const scratch = await mkdtemp(join(tmpdir(), 'brawler-feedback-'));
 const root = fileURLToPath(new URL('../', import.meta.url));
-const page = `<!doctype html><body style="margin:0;background:#0c101a;color:white;font:18px sans-serif">
+const page = `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#0c101a;color:white;font:18px sans-serif">
 <script type="module">
 import { Renderer, interpolateSnapshots } from '/client/js/renderer.js';
 import { AudioManager } from '/client/js/audio.js';
@@ -161,6 +161,16 @@ try {
     const snap={...j,fighters:Object.values(j.fighters)};
     check(interpolateSnapshots(snap,snap,0.5).fighters[jedi.id].isJedi,'Jedi role lost in interpolation');
   }
+  const deathmatchCanvas=document.createElement('canvas');deathmatchCanvas.id='deathmatch-preview';deathmatchCanvas.width=1280;deathmatchCanvas.height=720;document.body.append(deathmatchCanvas);
+  const dm=createInitialState(Array.from({length:8},(_,i)=>({id:'dm'+i,name:'Duelist '+(i+1)})),7,null,'deathmatch',{map:'outpost'});
+  dm.phase='playing';dm.tick=300;dm.matchTimer=25*60;
+  dm.fighters.dm2.kills=4;dm.fighters.dm3.kills=4;dm.fighters.dm2.deaths=1;dm.fighters.dm3.deaths=1;
+  dm.fighters.dm1.invulnFrames=45;dm.fighters.dm7.alive=false;dm.fighters.dm7.respawnTimer=60;
+  const dr=new Renderer(deathmatchCanvas),dmText=[],dmFill=dr.ctx.fillText.bind(dr.ctx);dr.playerLabels={dm0:'YOU'};
+  dr.ctx.fillText=(text,...args)=>{dmText.push(text);dmFill(text,...args)};dr.draw(dm);
+  check(dmText.includes('FINAL 25 SECONDS'),'Final countdown not visible');
+  check(dmText.filter(text=>text.includes('★ LEADER')).length===2,'Tied leader markers missing');
+  check(dmText.some(text=>text.includes('LEADERS:')),'Leader status missing');
   const trainCanvas=document.createElement('canvas');trainCanvas.id='train-preview';trainCanvas.width=1280;trainCanvas.height=720;document.body.append(trainCanvas);
   const trainState=createInitialState(Array.from({length:8},(_,i)=>({id:'t'+i,name:'Rider '+(i+1)})),7,LEVELS.findIndex(l=>l.id==='frontier-express'),'quickdraw');
   trainState.phase='playing';trainState.tick=240;trainState.quickdraw.drawTick=0;
@@ -339,10 +349,17 @@ try {
   for(const cue of [...cues,...movementCues,
     ...['saber','classic','quickdraw'].map(modeId=>({type:'movementPalette',modeId})),
     {type:'countdown',modeId:'saber'},{type:'countdown',modeId:'classic'},
-    {type:'movementCrowd'},{type:'muted'},{type:'crowd'},{type:'westernCrowd'},{type:'westernAtmosphere'}]){
+    {type:'deathmatchWarning'},{type:'movementCrowd'},{type:'muted'},{type:'crowd'},{type:'westernCrowd'},{type:'westernAtmosphere'}]){
     const audio=new AudioManager();audio.muted=false;audio.volume=0.5;audio.unlock();
     if(cue.modeId)audio.update({modeId:cue.modeId,phase:'playing',fighters:{}});
     if(cue.type==='muted'){audio.setMuted(true);audio.addEvent(cues[1]);}
+    else if(cue.type==='deathmatchWarning'){
+      let notes=0;const tone=audio._tone.bind(audio);audio._tone=args=>{notes++;tone(args)};
+      const state={modeId:'deathmatch',phase:'playing',matchTimer:30*60,fighters:{}};
+      audio.update(state);const first=notes;audio.update(state);check(notes===first&&first>0,'Countdown warning repeated or silent');
+      audio.update({...state,matchTimer:29*60});check(notes===first,'Warning beeps every frame');
+      audio.update({...state,matchTimer:10*60});check(notes>first,'Final seconds not audible');
+    }
     else if(cue.type==='countdown')audio.update({modeId:cue.modeId,phase:'countdown',countdownTimer:180,fighters:{}});
     else if(cue.type==='movementPalette'){for(const event of movementCues)audio.addEvent(event);}
     else if(cue.type==='movementCrowd'){audio.update({modeId:'saber',phase:'playing',fighters:{}});for(let i=0;i<8;i++)for(const event of [{type:'jump',air:true},{type:'dash'},{type:'land',impact:1},{type:'saberBlock',parry:true}])audio.addEvent(event);}
@@ -446,6 +463,9 @@ try {
   const trainBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#train-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
   const trainShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:trainBounds.result.value});
   await writeFile(join(scratch,'train.png'),Buffer.from(trainShot.data,'base64'));
+  const deathmatchBounds=await call('Runtime.evaluate',{expression:"(()=>{const r=document.querySelector('#deathmatch-preview').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:1280,height:720,scale:1}})()",returnByValue:true});
+  const deathmatchShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:deathmatchBounds.result.value});
+  await writeFile(join(scratch,'deathmatch.png'),Buffer.from(deathmatchShot.data,'base64'));
   console.log('Feedback Canvas and Web Audio checks passed. Screenshot: '+join(scratch,'feedback.png'));
   console.log(outcome.text.split('Canvas, snapshot, and offline audio checks passed. ')[1]??'');
 } finally {socket?.close();browser?.kill();server.close();}

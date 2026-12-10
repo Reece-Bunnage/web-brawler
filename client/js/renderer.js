@@ -13,7 +13,7 @@ import {
 import { WEAPONS } from '/shared/weapons.js';
 import { worldSize } from '/shared/levels.js';
 import { arenaLevel } from '/shared/arenas.js';
-import { getMode } from '/shared/modes.js';
+import { getMode, killLeaders } from '/shared/modes.js';
 import { masterClass, hasStaff } from '/shared/masterClasses.js';
 import { QUICKDRAW } from '/shared/quickdraw.js';
 
@@ -1869,7 +1869,8 @@ export class Renderer {
     const { ctx } = this;
     const total = Math.max(0, Math.ceil(state.matchTimer / TICK_RATE));
     const text = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-    const urgent = total <= 10;
+    const deathmatch = getMode(state.modeId).saberDeathmatch;
+    const urgent = total <= (deathmatch ? 30 : 10);
     ctx.fillStyle = 'rgba(10, 12, 20, 0.75)';
     ctx.beginPath();
     ctx.roundRect(STAGE.width / 2 - 46, 14, 92, 36, 8);
@@ -1880,6 +1881,13 @@ export class Renderer {
     ctx.font = 'bold 22px system-ui';
     ctx.textAlign = 'center';
     ctx.fillText(text, STAGE.width / 2, 40);
+    if (deathmatch) {
+      const leaders = killLeaders(state.fighters);
+      const label = leaders.length ? `${leaders.length>1?'LEADERS':'LEADER'}: ${leaders.map(f=>f.name).join(' & ')} · ${leaders[0].kills} KILLS` : 'SABER DEATHMATCH · FIRST KILL TAKES THE LEAD';
+      ctx.fillStyle='rgba(10,12,20,0.88)';ctx.fillRect(STAGE.width/2-250,58,500,urgent?53:30);
+      ctx.font='bold 14px system-ui';ctx.fillStyle='#ffdf7e';ctx.fillText(fitText(ctx,label,480),STAGE.width/2,78);
+      if(urgent){ctx.fillStyle='#ffad84';ctx.font='bold 15px system-ui';ctx.fillText(`FINAL ${total} SECONDS`,STAGE.width/2,100);}
+    }
     ctx.textAlign = 'left';
   }
 
@@ -1971,21 +1979,23 @@ export class Renderer {
     const { ctx } = this;
     ctx.save();
     ctx.textAlign = 'center';
+    const leaders = getMode(state.modeId).saberDeathmatch ? new Set(killLeaders(state.fighters).map(f=>f.id)) : new Set();
     for (const f of Object.values(state.fighters)) {
       if (!f.alive) continue;
       if (f.isNpc) continue;
       const own = this.playerLabels[f.id];
       const side = state.survival ? { symbol: '▲', color: '#8fe9ff' } : state.teamRound ? TEAM_COLORS[f.team] : null;
-      if (!own && !side) continue;
+      const leader = leaders.has(f.id);
+      if (!own && !side && !leader) continue;
       const role = getMode(state.modeId).juggernaut ? (f.isJedi ? 'JEDI' : 'SQUAD') : state.survival ? 'ALLY' : f.team?.toUpperCase();
-      const text = own ? own + (side ? ` · ${side.symbol} ${role}` : '') : getMode(state.modeId).juggernaut ? role : side.symbol;
+      const text = leader ? `${own?own+' · ':''}★ LEADER` : own ? own + (side ? ` · ${side.symbol} ${role}` : '') : getMode(state.modeId).juggernaut ? role : side.symbol;
       ctx.font = own ? 'bold 14px system-ui' : 'bold 16px system-ui';
       const width = ctx.measureText(text).width + 16;
       const point = this.camera.worldToScreen(f.x, f.y - FIGHTER_HURTBOX.h / 2 - 58);
       const x = Math.max(width / 2 + 4, Math.min(STAGE.width - width / 2 - 4, point.x));
       const y = Math.max(24, Math.min(STAGE.height - 100, point.y));
       ctx.fillStyle = '#111725';
-      ctx.strokeStyle = own ? '#ffffff' : side.color;
+      ctx.strokeStyle = leader ? '#ffdf7e' : own ? '#ffffff' : side.color;
       ctx.lineWidth = own ? 2 : 1;
       ctx.beginPath();ctx.roundRect(x - width / 2, y - 18, width, 24, 6);ctx.fill();ctx.stroke();
       ctx.fillStyle = side?.color ?? '#ffffff';
