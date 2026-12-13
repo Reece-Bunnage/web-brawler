@@ -86,6 +86,11 @@ export class AudioManager {
   addEvent(ev) {
     if (!this.ctx || this.muted) return;
     switch (ev.type) {
+      case 'sledBank':
+        this._noise({ duration: 0.18, type: 'lowpass', freq: 1800, freqEnd: 500, gain: 0.15 });
+        this._tone({ freq: 523, type: 'sine', decay: 0.18, gain: 0.14 });
+        this._tone({ freq: 784, type: 'triangle', decay: 0.26, gain: 0.12, t: 0.08 });
+        break;
       case 'shot': this._shot(ev); break;
       case 'punch': this._punch(); break;
       case 'hit': ev.cause === 'saber' || ev.cause === 'saberThrow' ? this._saberHit() : this._hit(); break;

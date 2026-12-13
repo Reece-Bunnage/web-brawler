@@ -116,7 +116,7 @@ MODES.quickdraw = {
 };
 MODES.sled = {
   id: 'sled', name: 'Sketch Sled', sled: true, minPlayers: 1,
-  description: 'Draw with a limited ink supply and test freely for two minutes. Tour everyone\'s tracks together with two scored attempts per course; your best safely landed jump wins points. A/D or arrows lean; R ends the current attempt. Online: 1–8 players. Local: solo practice.',
+  description: 'Draw from a blank canvas with limited ink. Test a landing, then submit your track before two minutes are up. Everyone, including the creator, gets two attempts on each submitted map. Highest average landed airtime wins for its creator. A/D or arrows lean; R ends an attempt. Online: 1–8 players. Local: solo practice.',
   weaponSpawns: false, pickups: false, throwEnabled: false, respawn: false,
   rounds: false, winCondition: 'sled',
 };

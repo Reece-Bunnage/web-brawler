@@ -103,7 +103,7 @@ function showLocalModeSelect() {
 function startLocalMatch(modeId, classes = ['sentinel', 'sentinel']) {
   if (modeId === 'sled') {
     uiMode = 'match'; ui.clearUI(); inputManager.suspended = true;
-    sledClient = new SledClient({ onExit: toMainMenu, onEnd: standings => {
+    sledClient = new SledClient({ audio, onExit: toMainMenu, onEnd: standings => {
       sledClient.stop(); sledClient = null; inputManager.suspended = false; uiMode = 'results';
       ui.showResults({ standings, modeId: 'sled', onRematch: () => startLocalMatch('sled'), onMenu: toMainMenu });
     } });
@@ -199,7 +199,7 @@ function startOnlineMatch(msg) {
   if (msg?.modeId === 'sled') {
     chat.close(); chat.setEnabled(false); uiMode = 'match'; ui.clearUI();
     inputManager.suspended = true;
-    sledClient = new SledClient({ net, onExit: toMainMenu });
+    sledClient = new SledClient({ net, audio, onExit: toMainMenu });
     sledClient.start(); return;
   }
   inputManager.swapEnabled = lastLobby?.modeId === 'blaster';

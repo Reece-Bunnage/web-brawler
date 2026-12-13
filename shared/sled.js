@@ -1,6 +1,6 @@
 // Drawn-track physics and match rules. Shared by local practice and the server.
 export const SLED = Object.freeze({ width: 3600, height: 1800, build: 120 * 60,
-  preview: 4 * 60, ride: 65 * 60, results: 5 * 60, radius: 10, ink: 4000, attempts: 2 });
+  preview: 7 * 60, ride: 65 * 60, results: 7 * 60, radius: 10, ink: 4000, attempts: 2 });
 export function inkUsed(track) {
   let length = 0;
   for (const stroke of track) for (let i = 1; i < stroke.length; i++) {
@@ -26,10 +26,6 @@ export function limitTrackInk(track, budget = SLED.ink) {
   }
   return result;
 }
-export const starterTrack = () => [
-  [[130, 320], [220, 320], [480, 470], [600, 480], [760, 400]],
-  [[920, 660], [1400, 740], [2000, 740], [2600, 650], [3300, 650]],
-];
 export function cleanTrack(value) {
   if (!Array.isArray(value) || value.length > 3000) return null;
   let count = 0;
@@ -68,7 +64,8 @@ export function segmentsFor(track) {
 }
 export const newRider = () => ({ x: 165, y: 309.9, vx: 180, vy: 0, angle: 0,
   spin: 0, air: 0, pending: 0, best: 0, stable: 0, grounded: false,
-  launched: false, dead: false, age: 0, bankFlash: 0 });
+  launched: false, dead: false, age: 0, bankFlash: 0, bankCount: 0, lastBank: 0,
+  failure: null });
 const angleDiff = a => Math.atan2(Math.sin(a), Math.cos(a));
 export function stepRider(r, segments, lean = 0) {
   if (r.dead) return r;
@@ -96,7 +93,8 @@ export function stepRider(r, segments, lean = 0) {
         || before < -2 || impact > 0.5) continue;
       const surface = Math.atan2(s.ty, s.tx);
       if (Math.abs(angleDiff(r.angle - surface)) > 1.15 && -impact > 65) {
-        r.dead = true; r.pending = 0; return r;
+        r.dead = true; r.failure = 'Landed at the wrong angle. Lean to align your skis with the track.';
+        r.pending = 0; return r;
       }
       r.x += s.nx * (SLED.radius - distance);
       r.y += s.ny * (SLED.radius - distance);
@@ -113,6 +111,7 @@ export function stepRider(r, segments, lean = 0) {
     if (r.air >= 12) r.pending = Math.max(r.pending, r.air);
     r.air = 0; r.launched = true; r.stable++;
     if (r.stable >= 30 && r.pending) {
+      r.lastBank = r.pending; r.bankCount++;
       r.best = Math.max(r.best, r.pending); r.pending = 0; r.bankFlash = 90;
     }
   } else {
@@ -121,6 +120,10 @@ export function stepRider(r, segments, lean = 0) {
   }
   r.grounded = contact;
   if (r.y > SLED.height + 60 || r.x < -100 || r.x > SLED.width + 100 || r.age > 30 * 60) {
+    r.failure = r.age > 30 * 60 ? 'Run finished: 30-second limit.'
+      : r.pending ? 'Almost! Hold a steady landing for half a second.'
+      : !r.launched ? 'Missed the track. Draw a line just beneath the starting sled.'
+      : 'Fell out of bounds. Add a landing beneath your flight trail.';
     r.dead = true; r.pending = 0;
   }
   return r;
@@ -128,10 +131,12 @@ export function stepRider(r, segments, lean = 0) {
 
 export class SledMatch {
   constructor(players) {
-    this.players = players.map(p => ({ ...p, points: 0, best: 0, trackBest: 0 }));
+    this.players = players.map(p => ({ ...p, best: 0, trackBest: 0, mapScore: null, riderWins: 0 }));
+    this.creators = [...this.players];
     this.drafts = {}; this.saved = {}; this.tests = {}; this.riders = {};
+    this.qualified = {}; this.names = {}; this.mapResults = [];
     this.inputs = {}; this.lastInput = {}; this.tick = 0;
-    for (const p of players) this.drafts[p.id] = starterTrack();
+    for (const p of players) this.drafts[p.id] = [];
     this.order = players.map(p => p.id); this.index = 0;
     this.phase = 'build'; this.remaining = SLED.build; this.results = [];
   }
@@ -142,16 +147,27 @@ export class SledMatch {
       this.lastInput[id] = this.tick; return;
     }
     if (this.phase === 'build') {
+      if (msg.action === 'edit') {
+        if (this.saved[id]) { delete this.saved[id]; delete this.qualified[id]; }
+        delete this.tests[id]; return;
+      }
+      if (this.saved[id]) return 'Your track is submitted. Choose Edit submission before changing it.';
       if (msg.action === 'track') {
         const clean = cleanTrack(msg.track);
         if (!clean) return 'This drawing could not be accepted. Undo the last change or simplify overlapping strokes.';
-        this.drafts[id] = clean; delete this.tests[id];
+        this.drafts[id] = clean; delete this.tests[id]; delete this.qualified[id];
       }
       if (msg.action === 'test') {
         const track = structuredClone(this.drafts[id]);
         this.tests[id] = { track, segments: segmentsFor(track), rider: newRider() };
       }
-      if (msg.action === 'edit') delete this.tests[id];
+      if (msg.action === 'submit') {
+        if (!this.qualified[id]) return 'Land a jump in Test before submitting this layout.';
+        this.saved[id] = structuredClone(this.drafts[id]);
+        this.names[id] = String(msg.name ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 40)
+          || `${this.creators.find(p => p.id === id).name}'s track`;
+        delete this.tests[id];
+      }
     }
     if (this.phase === 'ride' && msg.action === 'restart') this.nextAttempt(id);
   }
@@ -168,8 +184,12 @@ export class SledMatch {
   beginPreview() {
     this.phase = 'preview'; this.remaining = SLED.preview;
     this.owner = this.order[this.index];
-    this.track = this.saved[this.owner] ?? starterTrack();
-    this.fallback = !this.saved[this.owner];
+    this.track = this.saved[this.owner] ?? [];
+    this.trackName = this.names[this.owner] ?? 'Untitled track';
+    this.mapScore = null;
+    this.ownerName = this.creators.find(p => p.id === this.owner)?.name ?? 'Departed creator';
+    // The field is fixed for this course; departures still contribute their recorded score (or zero).
+    this.courseRiders = this.players.map(p => ({ id: p.id, name: p.name, best: 0 }));
     this.segments = segmentsFor(this.track);
     for (const p of this.players) {
       p.trackBest = 0; p.attempt = 1; p.finished = false; p.nextAttemptIn = 0; this.restart(p.id);
@@ -183,12 +203,13 @@ export class SledMatch {
       if (this.phase === 'build' && this.tests[p.id]) {
         const test = this.tests[p.id];
         stepRider(test.rider, test.segments, lean);
-        if (test.rider.best > 0) this.saved[p.id] = test.track;
+        if (test.rider.best > 0) this.qualified[p.id] = true;
       }
       if (this.phase === 'ride') {
         if (p.finished) continue;
         const r = this.riders[p.id]; stepRider(r, this.segments, lean);
         p.trackBest = Math.max(p.trackBest, r.best); p.best = Math.max(p.best, r.best);
+        this.courseRiders.find(q => q.id === p.id).best = p.trackBest;
         if (r.dead) {
           if (p.attempt === SLED.attempts) p.finished = true;
           else if (p.nextAttemptIn > 0) {
@@ -199,14 +220,27 @@ export class SledMatch {
     }
     if (this.phase === 'ride' && this.players.every(p => p.finished)) this.remaining = 0;
     if (this.remaining > 0) return;
-    if (this.phase === 'build') this.beginPreview();
+    if (this.phase === 'build') {
+      this.order = this.order.filter(id => this.saved[id]);
+      if (this.order.length) this.beginPreview();
+      else this.phase = 'ended';
+    }
     else if (this.phase === 'preview') { this.phase = 'ride'; this.remaining = SLED.ride; }
     else if (this.phase === 'ride') {
       for (const p of this.players) { p.finished = true; this.riders[p.id].dead = true; this.riders[p.id].pending = 0; }
-      this.results = this.players.map(p => ({ id: p.id, name: p.name, best: p.trackBest,
-        award: p.trackBest ? this.players.filter(q => q.trackBest < p.trackBest).length + 1 : 0 }))
-        .sort((a, b) => b.best - a.best);
-      for (const result of this.results) this.players.find(p => p.id === result.id).points += result.award;
+      for (const p of this.players) this.courseRiders.find(q => q.id === p.id).best = p.trackBest;
+      this.results = [...this.courseRiders].sort((a, b) => b.best - a.best);
+      const averageFrames = this.results.reduce((sum, p) => sum + p.best, 0) / Math.max(1, this.results.length);
+      this.mapScore = Math.round(averageFrames * 100 / 60);
+      const creator = this.creators.find(p => p.id === this.owner);
+      if (creator) creator.mapScore = this.mapScore;
+      const best = this.results[0]?.best ?? 0;
+      for (const result of this.results) {
+        result.winner = best > 0 && result.best === best;
+        if (result.winner) this.creators.find(p => p.id === result.id).riderWins++;
+      }
+      this.mapResults.push({ owner: this.owner, ownerName: this.ownerName, name: this.trackName,
+        score: this.mapScore, riders: this.results });
       this.phase = 'results'; this.remaining = SLED.results;
     } else if (this.phase === 'results') {
       this.index++;
@@ -219,17 +253,23 @@ export class SledMatch {
     const test = this.tests[id];
     return { type: 'SLED_STATE', tick: this.tick, phase: this.phase, remaining: this.remaining,
       players: this.players, owner: this.owner, index: this.index, total: this.order.length,
-      fallback: this.fallback, qualified: Boolean(this.saved[id]), testing: build && Boolean(test),
+      ownerName: this.ownerName, trackName: this.trackName, mapScore: this.mapScore,
+      mapResults: this.mapResults, qualified: Boolean(this.qualified[id]), submitted: Boolean(this.saved[id]),
+      submittedCount: Object.keys(this.saved).length, testing: build && Boolean(test),
       track: includeTrack ? (build ? this.drafts[id] : this.track) : undefined,
       riders: build ? (test ? { [id]: test.rider } : {}) : this.riders, results: this.results };
   }
   standings() {
-    const top = Math.max(0, ...this.players.map(p => p.points));
-    return [...this.players].sort((a, b) => b.points - a.points).map(p => ({
-      ...p, winner: p.points === top, roundWins: p.points, kills: 0, deaths: 0,
+    const top = Math.max(0, ...this.creators.map(p => p.mapScore ?? -1));
+    return [...this.creators].sort((a, b) => (b.mapScore ?? -1) - (a.mapScore ?? -1)).map(p => ({
+      ...p, trackName: this.names[p.id], submitted: Boolean(this.saved[p.id]),
+      winner: p.mapScore !== null && p.mapScore === top, kills: 0, deaths: 0,
     }));
   }
   removePlayer(id) {
+    const p = this.players.find(p => p.id === id);
+    const courseRider = this.courseRiders?.find(p => p.id === id);
+    if (p && courseRider) courseRider.best = p.trackBest;
     this.players = this.players.filter(p => p.id !== id);
     delete this.riders[id]; delete this.tests[id]; delete this.inputs[id];
     // Locked courses stay in the tour even when their author disconnects.

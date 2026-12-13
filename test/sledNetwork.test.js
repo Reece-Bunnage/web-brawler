@@ -12,6 +12,10 @@ const room = new Room();
 wss.on('connection', socket => room.addConnection(socket));
 server.listen(0, '127.0.0.1'); await once(server, 'listening');
 const clients = [];
+const testTrack = [
+  [[130, 320], [220, 320], [480, 470], [600, 480], [760, 400]],
+  [[920, 660], [1400, 740], [2000, 740], [2600, 650], [3300, 650]],
+];
 async function client(name) {
   const ws = new WebSocket(`ws://127.0.0.1:${server.address().port}`);
   clients.push(ws);
@@ -50,12 +54,22 @@ try {
   assert.ok(inkUsed(clipped.track) <= SLED.ink + 1e-8, 'ink limit is authoritative over WebSockets');
   a.send({ type: 'SLED_ACTION', action: 'track', track: [] });
   await a.receive(m => m.type === 'SLED_STATE' && m.track?.length === 0);
-  assert.ok(b.messages.filter(m => m.type === 'SLED_STATE').every(m => m.track === undefined || m.track.length === 2));
+  assert.ok(b.messages.filter(m => m.type === 'SLED_STATE').every(m => m.track === undefined || m.track.length === 0));
   b.send({ type: 'SLED_ACTION', action: 'test' });
   await b.receive(m => m.type === 'SLED_STATE' && m.testing);
+  a.send({ type: 'SLED_ACTION', action: 'submit' });
+  await a.receive(m => m.type === 'ERROR' && m.message.includes('Land a jump'));
+  a.send({ type: 'SLED_ACTION', action: 'track', track: testTrack });
+  a.send({ type: 'SLED_ACTION', action: 'test' });
+  await a.receive(m => m.type === 'SLED_STATE' && m.testing);
+  for (let i = 0; i < 300; i++) room.game.state.step();
+  a.send({ type: 'SLED_ACTION', action: 'submit', name: 'Big Air' });
+  await a.receive(m => m.type === 'SLED_STATE' && m.submitted);
   a.send({ type: 'SLED_ACTION', action: 'input', lean: -1 });
   room.game.state.remaining = 1;
   room.game.state.step(); // build -> preview
+  assert.equal(room.game.state.order.length, 1, 'only explicit submissions enter the tour');
+  assert.equal(room.game.state.trackName, 'Big Air');
   room.game.state.remaining = 1;
   room.game.state.step(); // preview -> first attempt
   a.send({ type: 'SLED_ACTION', action: 'restart' });
@@ -72,7 +86,8 @@ try {
   }
   const end = await a.receive(m => m.type === 'MATCH_END');
   assert.equal(end.modeId, 'sled'); assert.equal(end.standings.length, 2);
-  assert.ok(end.standings.every(p => Number.isFinite(p.points)));
+  assert.equal(end.standings.find(p => p.id === a.id).mapScore, 0);
+  assert.equal(end.standings.find(p => p.id === b.id).mapScore, null);
   await b.receive(m => m.type === 'MATCH_END');
   assert.ok([...room.players.values()].every(p => !p.ready));
   assert.equal(room.game, null);

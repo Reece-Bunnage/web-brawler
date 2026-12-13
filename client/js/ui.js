@@ -74,7 +74,7 @@ export function showMasterClassSelect({ onStart, onBack }) {
 }
 
 function standingLine(entry, mode) {
-  if (mode.sled) return `${entry.name} — ${entry.points} points · best landing ${(entry.best / 60).toFixed(2)}s`;
+  if (mode.sled) return `${entry.trackName ? `${entry.trackName} (${entry.name})` : entry.name} — ${entry.mapScore === null ? 'No scored map' : `${(entry.mapScore / 100).toFixed(2)}s map average`} · ${entry.riderWins} best-rider award${entry.riderWins === 1 ? '' : 's'}`;
   if (mode.survival) return `${entry.name} — ${entry.kills} enemies defeated · ${entry.deaths} falls`;
   if (mode.winCondition === 'kills') {
     return `${entry.name} — ${entry.kills} kill${entry.kills === 1 ? '' : 's'} · ${entry.deaths} death${entry.deaths === 1 ? '' : 's'}`;
