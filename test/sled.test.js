@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { SledMatch, SLED, cleanTrack, starterTrack, segmentsFor, newRider, stepRider } from '../shared/sled.js';
+import { SledMatch, SLED, cleanTrack, starterTrack, segmentsFor, newRider, stepRider, inkUsed, limitTrackInk } from '../shared/sled.js';
 import { Room } from '../server/room.js';
 import { SledServer } from '../server/sledServer.js';
 
@@ -29,7 +29,12 @@ assert.equal(cleanTrack([[[0, 0], [SLED.width + 1, 1]]]), null);
 assert.equal(cleanTrack('bad'), null);
 assert.deepEqual(cleanTrack([]), []);
 const many = Array.from({ length: 500 }, (_, i) => [[i, 800], [i + 100, 900]]);
-assert.equal(cleanTrack(many).length, 500, 'no gameplay ink allowance');
+assert.ok(inkUsed(cleanTrack(many)) <= SLED.ink + 1e-8, 'server clips over-budget drawings');
+assert.deepEqual(limitTrackInk([[[0, 0], [3000, 0], [3000, 1500]]]), [[[0, 0], [3000, 0], [3000, 1000]]]);
+assert.ok(inkUsed(starterTrack()) < SLED.ink, 'example fits the allowance');
+const drawing = cleanTrack(many);
+assert.ok(inkUsed(drawing.slice(1)) < inkUsed(drawing), 'erasing a stroke returns its ink');
+assert.equal(inkUsed([[[0, 0], [50, 0], [100, 0]]]), inkUsed([[[0, 0], [100, 0]]]), 'ink measures length rather than point count');
 
 const m = new SledMatch(players);
 m.action('a', { action: 'test' }); advance(m, 300);
@@ -55,6 +60,7 @@ assert.ok(beforeRetry > 0);
 m.action('a', { action: 'restart' }); assert.equal(m.riders.a.age, 0);
 assert.equal(m.players[0].trackBest, beforeRetry, 'retry preserves banked map best');
 assert.equal(m.riders.b.age, 300, 'one rider restarting does not reset others');
+assert.equal(m.players[0].attempt, 2, 'early retry spends the second attempt');
 // Freeze next tick physics so the placement calculation can be tested in isolation.
 for (const rider of Object.values(m.riders)) { rider.best = 0; rider.dead = true; }
 m.players[0].trackBest = 180; m.players[1].trackBest = 180; m.players[2].trackBest = 0;
@@ -72,6 +78,28 @@ assert.equal(m.standings().filter(p => p.winner).length, 1);
 const tied = new SledMatch(players);
 tied.players[0].points = tied.players[1].points = 4;
 assert.equal(tied.standings().filter(p => p.winner).length, 2, 'equal championship points produce co-winners');
+
+const attempts = new SledMatch(players.slice(0, 2));
+attempts.beginPreview(); advance(attempts, SLED.preview);
+attempts.action('a', { action: 'restart' });
+assert.equal(attempts.players[0].attempt, 2);
+attempts.riders.a.best = 60;
+attempts.action('a', { action: 'restart' });
+assert.ok(attempts.players[0].finished);
+attempts.action('a', { action: 'restart' });
+assert.equal(attempts.players[0].attempt, 2, 'no third attempt, even with repeated packets');
+assert.equal(attempts.players[0].trackBest, 60, 'ending an attempt preserves banked score');
+attempts.step(); assert.equal(attempts.phase, 'ride', 'finished players wait for remaining riders');
+attempts.riders.b.dead = true; advance(attempts, 91);
+assert.equal(attempts.players[1].attempt, 2, 'second attempt auto-starts after first crash');
+assert.equal(attempts.riders.b.age, 0);
+attempts.riders.b.dead = true; attempts.step();
+assert.equal(attempts.phase, 'results', 'track ends early once both attempts are complete for everyone');
+attempts.remaining = 1; attempts.step();
+assert.ok(attempts.players.every(p => p.attempt === 1 && !p.finished), 'new course resets attempts');
+const timedOut = new SledMatch([players[0]]); timedOut.beginPreview(); advance(timedOut, SLED.preview);
+for (let i = 0; i < SLED.ride && timedOut.phase === 'ride'; i++) timedOut.step();
+assert.equal(timedOut.phase, 'results', 'idle players automatically complete both attempts without blocking the tour');
 
 const solo = new SledMatch([players[0]]);
 solo.action('a', { action: 'input', lean: 1 }); solo.action('a', { action: 'test' });
@@ -103,4 +131,4 @@ oneRoom.handleMessage(s, JSON.stringify({ type: 'SET_MODE', modeId: 'sled' }));
 oneRoom.handleMessage(s, JSON.stringify({ type: 'READY', ready: true }));
 oneRoom.handleMessage(s, JSON.stringify({ type: 'START_MATCH' }));
 assert.ok(oneRoom.game instanceof SledServer, 'online solo testing is supported'); oneRoom.game.stop();
-console.log('Sketch Sled: physics, landed scoring, lean-only controls, qualification, privacy, timers, retries, ties, tours and lobby routing passed.');
+console.log('Sketch Sled: physics, ink budget, landed scoring, two attempts, qualification, privacy, timers, ties, tours and lobby routing passed.');

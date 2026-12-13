@@ -1,6 +1,31 @@
 // Drawn-track physics and match rules. Shared by local practice and the server.
 export const SLED = Object.freeze({ width: 3600, height: 1800, build: 120 * 60,
-  preview: 4 * 60, ride: 45 * 60, results: 5 * 60, radius: 10 });
+  preview: 4 * 60, ride: 65 * 60, results: 5 * 60, radius: 10, ink: 4000, attempts: 2 });
+export function inkUsed(track) {
+  let length = 0;
+  for (const stroke of track) for (let i = 1; i < stroke.length; i++) {
+    length += Math.hypot(stroke[i][0] - stroke[i - 1][0], stroke[i][1] - stroke[i - 1][1]);
+  }
+  return length;
+}
+// Clip the final line at the budget, so running out of ink never discards a stroke.
+export function limitTrackInk(track, budget = SLED.ink) {
+  const result = [];
+  for (const stroke of track) {
+    const points = [stroke[0]];
+    for (let i = 1; i < stroke.length; i++) {
+      const a = stroke[i - 1], b = stroke[i], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length > budget) {
+        if (budget > 0.001) points.push([a[0] + (b[0] - a[0]) * budget / length, a[1] + (b[1] - a[1]) * budget / length]);
+        if (points.length > 1) result.push(points);
+        return result;
+      }
+      points.push(b); budget -= length;
+    }
+    if (points.length > 1) result.push(points);
+  }
+  return result;
+}
 export const starterTrack = () => [
   [[130, 320], [220, 320], [480, 470], [600, 480], [760, 400]],
   [[920, 660], [1400, 740], [2000, 740], [2600, 650], [3300, 650]],
@@ -19,7 +44,7 @@ export function cleanTrack(value) {
     }
     track.push(points);
   }
-  return track;
+  return limitTrackInk(track);
 }
 export function segmentsFor(track) {
   const segments = [];
@@ -128,16 +153,27 @@ export class SledMatch {
       }
       if (msg.action === 'edit') delete this.tests[id];
     }
-    if (this.phase === 'ride' && msg.action === 'restart') this.restart(id);
+    if (this.phase === 'ride' && msg.action === 'restart') this.nextAttempt(id);
   }
   restart(id) { this.riders[id] = newRider(); }
+  nextAttempt(id) {
+    const p = this.players.find(p => p.id === id);
+    if (!p || p.finished) return;
+    const r = this.riders[id];
+    p.trackBest = Math.max(p.trackBest, r.best); p.best = Math.max(p.best, r.best);
+    p.nextAttemptIn = 0;
+    if (p.attempt < SLED.attempts) { p.attempt++; this.restart(id); }
+    else { p.finished = true; r.dead = true; r.pending = 0; }
+  }
   beginPreview() {
     this.phase = 'preview'; this.remaining = SLED.preview;
     this.owner = this.order[this.index];
     this.track = this.saved[this.owner] ?? starterTrack();
     this.fallback = !this.saved[this.owner];
     this.segments = segmentsFor(this.track);
-    for (const p of this.players) { p.trackBest = 0; this.restart(p.id); }
+    for (const p of this.players) {
+      p.trackBest = 0; p.attempt = 1; p.finished = false; p.nextAttemptIn = 0; this.restart(p.id);
+    }
   }
   step() {
     if (this.phase === 'ended') return;
@@ -150,14 +186,23 @@ export class SledMatch {
         if (test.rider.best > 0) this.saved[p.id] = test.track;
       }
       if (this.phase === 'ride') {
+        if (p.finished) continue;
         const r = this.riders[p.id]; stepRider(r, this.segments, lean);
         p.trackBest = Math.max(p.trackBest, r.best); p.best = Math.max(p.best, r.best);
+        if (r.dead) {
+          if (p.attempt === SLED.attempts) p.finished = true;
+          else if (p.nextAttemptIn > 0) {
+            if (--p.nextAttemptIn === 0) this.nextAttempt(p.id);
+          } else p.nextAttemptIn = 90;
+        }
       }
     }
+    if (this.phase === 'ride' && this.players.every(p => p.finished)) this.remaining = 0;
     if (this.remaining > 0) return;
     if (this.phase === 'build') this.beginPreview();
     else if (this.phase === 'preview') { this.phase = 'ride'; this.remaining = SLED.ride; }
     else if (this.phase === 'ride') {
+      for (const p of this.players) { p.finished = true; this.riders[p.id].dead = true; this.riders[p.id].pending = 0; }
       this.results = this.players.map(p => ({ id: p.id, name: p.name, best: p.trackBest,
         award: p.trackBest ? this.players.filter(q => q.trackBest < p.trackBest).length + 1 : 0 }))
         .sort((a, b) => b.best - a.best);

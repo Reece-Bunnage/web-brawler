@@ -13,6 +13,8 @@
 .sled-button:focus-visible { outline: 3px solid #e68c45; outline-offset: 2px; }
 .sled-header .sled-button { background: transparent; color: #eff7f4; }
 .sled-ink { margin-left: auto; color: #32765b; font-weight: 700; }
+.sled-ink { display: flex; align-items: center; gap: 8px; }
+.sled-ink meter { width: 110px; height: 16px; }
 .sled-status { margin-left: 8px; font-size: 12px; }
 .sled-viewport { flex: 1; position: relative; min-height: 0; overflow: hidden; }
 .sled-canvas { display: block; width: 100%; height: 100%; touch-action: none; }

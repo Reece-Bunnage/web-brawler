@@ -3,6 +3,7 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Room } from '../server/room.js';
+import { SLED, inkUsed } from '../shared/sled.js';
 
 // Exercise actual WebSocket messages, including the return to the lobby.
 const server = http.createServer();
@@ -44,12 +45,24 @@ try {
     a.receive(m => m.type === 'MATCH_START'), b.receive(m => m.type === 'MATCH_START'),
   ]);
   assert.equal(startA.modeId, 'sled'); assert.equal(startB.modeId, 'sled');
+  a.send({ type: 'SLED_ACTION', action: 'track', track: [[[0, 0], [3600, 0], [3600, 1800]]] });
+  const clipped = await a.receive(m => m.type === 'SLED_STATE' && m.track && inkUsed(m.track) >= SLED.ink - 0.01);
+  assert.ok(inkUsed(clipped.track) <= SLED.ink + 1e-8, 'ink limit is authoritative over WebSockets');
   a.send({ type: 'SLED_ACTION', action: 'track', track: [] });
   await a.receive(m => m.type === 'SLED_STATE' && m.track?.length === 0);
   assert.ok(b.messages.filter(m => m.type === 'SLED_STATE').every(m => m.track === undefined || m.track.length === 2));
   b.send({ type: 'SLED_ACTION', action: 'test' });
   await b.receive(m => m.type === 'SLED_STATE' && m.testing);
   a.send({ type: 'SLED_ACTION', action: 'input', lean: -1 });
+  room.game.state.remaining = 1;
+  room.game.state.step(); // build -> preview
+  room.game.state.remaining = 1;
+  room.game.state.step(); // preview -> first attempt
+  a.send({ type: 'SLED_ACTION', action: 'restart' });
+  await a.receive(m => m.type === 'SLED_STATE' && m.phase === 'ride' && m.players.find(p => p.id === a.id)?.attempt === 2);
+  a.send({ type: 'SLED_ACTION', action: 'restart' });
+  const done = await a.receive(m => m.type === 'SLED_STATE' && m.phase === 'ride' && m.players.find(p => p.id === a.id)?.finished);
+  assert.equal(done.players.find(p => p.id === a.id).attempt, 2, 'only two scored attempts are available online');
   // Fast-forward phase boundaries without changing production timers.
   while (room.game) {
     room.game.state.remaining = 1;

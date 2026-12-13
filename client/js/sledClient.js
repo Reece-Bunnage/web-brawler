@@ -1,4 +1,4 @@
-import { SledMatch, SLED, starterTrack } from '/shared/sled.js';
+import { SledMatch, SLED, starterTrack, inkUsed, limitTrackInk } from '/shared/sled.js';
 
 const seconds = frames => (frames / 60).toFixed(2);
 const node = (tag, cls, text) => {
@@ -31,9 +31,13 @@ export class SledClient {
       const b = this.button(label, () => { this.tool = tool; this.updateTools(); });
       this.toolButtons[tool] = b; this.toolbar.append(b);
     }
+    this.ink = node('label', 'sled-ink');
+    this.inkLabel = node('span', ''); this.inkMeter = node('meter', '');
+    this.inkMeter.min = 0; this.inkMeter.max = SLED.ink;
+    this.ink.append(this.inkLabel, this.inkMeter);
     this.toolbar.append(this.button('Undo', () => this.history(false)), this.button('Redo', () => this.history(true)),
       this.button('Clear', () => this.changeTrack([])), this.button('Example', () => this.changeTrack(starterTrack())),
-      node('span', 'sled-ink', '∞ Unlimited ink'));
+      this.ink);
     const playbar = node('div', 'sled-playbar');
     this.testButton = this.button('▶ Test ride', () => this.test());
     this.editButton = this.button('✎ Back to drawing', () => this.send({ action: 'edit' }));
@@ -110,6 +114,11 @@ export class SledClient {
     this.testButton.hidden = !build || state.testing;
     this.editButton.hidden = !build || !state.testing;
     this.restartButton.hidden = !state.testing && state.phase !== 'ride';
+    const player = state.players.find(p => p.id === this.id);
+    if (state.phase === 'ride') {
+      this.restartButton.hidden = player?.finished;
+      this.restartButton.textContent = player?.attempt === 1 ? 'Use second attempt · R' : 'End final attempt · R';
+    } else this.restartButton.textContent = 'Retry · R';
     this.fitButton.hidden = Boolean(state.testing) || state.phase === 'ride';
     if (this.tourButton) this.tourButton.hidden = !build;
     const owner = state.players.find(p => p.id === state.owner)?.name ?? 'Departed player';
@@ -121,7 +130,8 @@ export class SledClient {
       : (state.fallback ? 'Example course · no qualified layout was saved' : 'Locked course · longest landed jump wins');
     this.help.textContent = build && !state.testing
       ? 'Draw with your mouse · Wheel to zoom · Middle-drag or Pan to move · Ctrl+Z / Ctrl+Y · Space to test · F to fit · Fixed start flag'
-      : 'A / D or ← / → to lean · R to retry · Airtime banks after 0.5s of stable landing · Best jump counts · Ghosts cannot collide';
+      : build ? 'A / D or ← / → to lean · R to retry · Unlimited practice tests · Land steadily for 0.5s to bank airtime'
+      : 'Two attempts per map · A/D or arrows to lean · R ends the current attempt · Second run starts automatically · Best landed jump counts';
   }
   updateTools() {
     for (const [tool, b] of Object.entries(this.toolButtons)) b.setAttribute('aria-pressed', String(tool === this.tool));
@@ -149,7 +159,7 @@ export class SledClient {
   changeTrack(track, remember = true) {
     if (!this.editing()) return;
     if (remember) { this.undo.push(this.track); this.redo = []; }
-    this.track = track; this.send({ action: 'track', track });
+    this.track = limitTrackInk(track); this.send({ action: 'track', track: this.track });
   }
   history(forward) {
     if (!this.editing()) return;
@@ -185,8 +195,11 @@ export class SledClient {
     }
     if (!this.stroke) return;
     const p = this.bounded(this.world(e));
-    if (this.tool === 'line') this.stroke[1] = p;
-    else if (Math.hypot(p[0] - this.stroke.at(-1)[0], p[1] - this.stroke.at(-1)[1]) > 4 / this.camera.zoom) this.stroke.push(p);
+    const remaining = Math.max(0, SLED.ink - inkUsed(this.track));
+    if (this.tool === 'line') this.stroke = limitTrackInk([[this.stroke[0], p]], remaining)[0] ?? [this.stroke[0], this.stroke[0]];
+    else if (Math.hypot(p[0] - this.stroke.at(-1)[0], p[1] - this.stroke.at(-1)[1]) > 4 / this.camera.zoom) {
+      this.stroke = limitTrackInk([[...this.stroke, p]], remaining)[0] ?? this.stroke;
+    }
   }
   pointerUp(e) {
     if (this.stroke && this.editing()) {
@@ -222,6 +235,9 @@ export class SledClient {
     for (let x = 0; x <= w + 100; x += 100) ctx.lineTo(x, h * (0.65 + Math.sin(x * 0.019) * 0.13));
     ctx.lineTo(w, h); ctx.fill();
     if (!state) return;
+    const inkLeft = Math.max(0, SLED.ink - inkUsed(this.track) - (this.stroke ? inkUsed([this.stroke]) : 0));
+    this.inkLabel.textContent = `Ink ${Math.floor(inkLeft)} / ${SLED.ink}`;
+    this.inkMeter.value = inkLeft;
     const self = state.riders[this.id];
     const selfPose = this.pose(this.id);
     if (this.following() && self) {
@@ -252,21 +268,24 @@ export class SledClient {
     if (self) this.drawRider(selfPose, state.players.find(p => p.id === this.id)?.color ?? '#24a8cf', true, 'YOU');
     ctx.restore();
     if (self && this.following()) {
-      const best = state.players.find(p => p.id === this.id)?.trackBest ?? self.best;
-      this.score.textContent = self.dead ? `CRASH · R to retry | Best ${seconds(Math.max(best, self.best))}s`
+      const player = state.players.find(p => p.id === this.id);
+      const best = player?.trackBest ?? self.best;
+      const prefix = state.phase === 'ride' ? `Attempt ${player.attempt}/${SLED.attempts} · ` : '';
+      this.score.textContent = prefix + (player?.finished ? `DONE · Best ${seconds(best)}s · Waiting for other riders`
+        : self.dead ? (state.testing ? `CRASH · R to retry | Best ${seconds(self.best)}s` : `Second attempt in ${Math.ceil(player.nextAttemptIn / 60)}s · R to start now`)
         : self.bankFlash ? `BANKED ${seconds(self.best)}s!`
         : self.pending ? `${seconds(self.pending)}s · hold the landing…`
         : self.air >= 12 ? `${seconds(self.air)}s AIRTIME · land it!`
-        : `Best ${seconds(Math.max(best, self.best))}s · A/D to lean`;
+        : `Best ${seconds(Math.max(best, self.best))}s · A/D to lean`);
     } else this.score.textContent = state.phase === 'preview' ? 'Study the track. Everyone launches together.'
       : state.phase === 'build' ? 'DRAW SOMETHING WORTH LANDING.' : 'TRACK COMPLETE';
-    const boardKey = JSON.stringify([state.phase, state.results, state.players.map(p => [p.id, p.points, p.trackBest])]);
+    const boardKey = JSON.stringify([state.phase, state.results, state.players.map(p => [p.id, p.points, p.trackBest, p.attempt, p.finished])]);
     if (boardKey !== this.boardKey) {
       this.boardKey = boardKey; this.board.replaceChildren(node('strong', '', state.phase === 'results' ? 'THIS TRACK' : 'TOUR STANDINGS'));
       const players = [...state.players].sort((a, b) => state.phase === 'results' ? b.trackBest - a.trackBest : b.points - a.points);
       for (const p of players) {
         const award = state.results.find(r => r.id === p.id)?.award ?? 0;
-        const label = node('div', '', `${p.id === this.id ? '● ' : ''}${p.name} · ${p.points} pts${state.phase !== 'build' ? ` · ${seconds(p.trackBest)}s` : ''}${state.phase === 'results' ? ` (+${award})` : ''}`);
+        const label = node('div', '', `${p.id === this.id ? '● ' : ''}${p.name} · ${p.points} pts${state.phase !== 'build' ? ` · ${seconds(p.trackBest)}s` : ''}${state.phase === 'ride' ? p.finished ? ' · Done' : ` · Run ${p.attempt}/2` : ''}${state.phase === 'results' ? ` (+${award})` : ''}`);
         this.board.append(label);
       }
     }

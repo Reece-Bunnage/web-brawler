@@ -4,11 +4,15 @@
 Choose it in the online lobby, ready up and start. The Local menu offers **solo
 practice** for this mode (the combat modes still support two local players).
 
-Everyone privately draws and tests for **two minutes**, with unlimited ink.
+Everyone privately draws and tests for **two minutes**, with **4,000 ink units**
+per track, measured by total line length. The live meter shows ink remaining;
+strokes stop at the budget, and erasing or undoing restores ink. The example
+track uses part of the same allowance. Practice tests during building are unlimited.
 Draw freehand or straight lines, erase whole strokes, undo/redo, zoom with the
 wheel, and pan with middle/right drag or the Pan tool. The start flag is fixed.
 **Space** switches between testing and editing. **A/D or left/right arrows**
-lean the sled; **R** retries. Lean changes rotation only; gravity drives travel.
+lean the sled; **R** retries practice tests or ends the current scored attempt.
+Lean changes rotation only; gravity drives travel.
 There are no brakes, jump or tuck actions.
 
 A jump qualifies after at least 0.2 seconds airborne and **0.5 seconds of stable
@@ -16,10 +20,13 @@ landing**. The latest layout with a successful test landing is saved for the
 tour; untested later edits do not replace it. If nothing qualifies, that
 player's stop uses the example course. When drawing ends, tracks lock and the
 group visits each author's course in join order. Each stop has a four-second
-preview, **45 seconds of simultaneous riding**, then five seconds of results.
-Riders are non-colliding ghosts with individual following cameras. Retries
-preserve your best landed jump on that course; crashes and falling out never
-bank pending airtime. Attempts are limited to 30 seconds within each ride window.
+preview, **two scored attempts per player**, then five seconds of results.
+Riders are non-colliding ghosts with individual following cameras. Your better
+landed jump across both attempts counts; crashes and falling out never bank
+pending airtime. The second attempt starts automatically 1.5 seconds after the
+first crashes or times out, or immediately when you press R. Pressing R on
+the second attempt finishes your runs. Each attempt lasts at most 30 seconds;
+the track ends when everyone finishes, with a 65-second safety deadline.
 
 Course points equal one plus the number of lower-scoring riders; ties receive
 equal points, and zero landed airtime earns zero points. Total points decide
