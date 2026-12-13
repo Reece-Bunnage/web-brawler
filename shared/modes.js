@@ -114,6 +114,12 @@ MODES.quickdraw = {
   rounds: true, winCondition: 'roundWins', equip: 'revolver', levelTag: 'western',
   quickdraw: true, finalKillSlowmo: true,
 };
+MODES.sled = {
+  id: 'sled', name: 'Sketch Sled', sled: true, minPlayers: 1,
+  description: 'Draw and test with unlimited ink for two minutes. Tour everyone\'s tracks together; longest safely landed jump wins points on each course. A/D or arrows lean, R retries. Online: 1–8 players. Local: solo practice.',
+  weaponSpawns: false, pickups: false, throwEnabled: false, respawn: false,
+  rounds: false, winCondition: 'sled',
+};
 export const MODE_IDS = Object.keys(MODES).filter(id => !MODES[id].hidden);
 
 export function killLeaders(fighters) {

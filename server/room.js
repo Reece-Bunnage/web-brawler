@@ -4,6 +4,7 @@
 import { MSG, decode, encode, welcome, lobbyState, errorMsg } from '../shared/protocol.js';
 import { MODE_IDS, getMode } from '../shared/modes.js';
 import { GameServer } from './gameServer.js';
+import { SledServer } from './sledServer.js';
 import { MAX_PLAYERS } from '../shared/constants.js';
 import { PLAYER_COLORS, canFormTeams, colorFor, normalizeSettings } from '../shared/lobby.js';
 import { cleanChatText, CHAT_COOLDOWN_MS, CHAT_HISTORY_LIMIT } from '../shared/chat.js';
@@ -102,6 +103,9 @@ export class Room {
       case MSG.INPUT:
         this.game?.receiveInput(player.id, msg.seq, msg.input);
         break;
+      case 'SLED_ACTION':
+        this.game?.receiveAction?.(player.id, msg);
+        break;
     }
   }
 
@@ -154,7 +158,8 @@ export class Room {
       this.sendTo(player.id, errorMsg('Team matches need at least one player on each side. Choose colors from both sides.'));
       return;
     }
-    this.game = new GameServer(this, players.map((p) => ({
+    const MatchServer = this.modeId === 'sled' ? SledServer : GameServer;
+    this.game = new MatchServer(this, players.map((p) => ({
       id: p.id,
       name: p.name,
       colorId: p.colorId,

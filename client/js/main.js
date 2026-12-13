@@ -9,6 +9,7 @@ import { ChatPanel } from './chat.js';
 import { standingsForMode } from '/shared/modes.js';
 import { TICK_RATE } from '/shared/constants.js';
 import * as ui from './ui.js';
+import { SledClient } from './sledClient.js';
 
 const canvas = document.getElementById('game');
 const renderer = new Renderer(canvas);
@@ -59,6 +60,7 @@ function syncAudioControls(muted) {
 syncAudioControls(audio.muted);
 
 let currentGame = null;   // LocalGame instance when playing locally
+let sledClient = null;
 let net = null;           // NetClient when online
 let uiMode = 'menu';      // menu | lobby | match | results
 let lastLobby = null;     // latest LOBBY_STATE, re-rendered when relevant
@@ -75,6 +77,8 @@ const chat = new ChatPanel({
 });
 
 function toMainMenu() {
+  sledClient?.stop(); sledClient = null;
+  inputManager.suspended = false;
   chat.setEnabled(false);
   currentGame?.stop();
   currentGame = null;
@@ -97,6 +101,14 @@ function showLocalModeSelect() {
 }
 
 function startLocalMatch(modeId, classes = ['sentinel', 'sentinel']) {
+  if (modeId === 'sled') {
+    uiMode = 'match'; ui.clearUI(); inputManager.suspended = true;
+    sledClient = new SledClient({ onExit: toMainMenu, onEnd: standings => {
+      sledClient.stop(); sledClient = null; inputManager.suspended = false; uiMode = 'results';
+      ui.showResults({ standings, modeId: 'sled', onRematch: () => startLocalMatch('sled'), onMenu: toMainMenu });
+    } });
+    sledClient.start(); return;
+  }
   inputManager.swapEnabled = modeId === 'blaster';
   renderer.playerLabels = { p1: 'P1', p2: 'P2' };
   uiMode = 'match';
@@ -183,7 +195,13 @@ function renderLobby() {
   });
 }
 
-function startOnlineMatch() {
+function startOnlineMatch(msg) {
+  if (msg?.modeId === 'sled') {
+    chat.close(); chat.setEnabled(false); uiMode = 'match'; ui.clearUI();
+    inputManager.suspended = true;
+    sledClient = new SledClient({ net, onExit: toMainMenu });
+    sledClient.start(); return;
+  }
   inputManager.swapEnabled = lastLobby?.modeId === 'blaster';
   chat.close();chat.setInMatch(true);
   renderer.playerLabels = { [net.yourId]: 'YOU' };
@@ -311,6 +329,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function showOnlineResults(msg) {
+  sledClient?.stop(); sledClient = null; inputManager.suspended = false;
+  chat.setEnabled(true);
   chat.setInMatch(false);
   uiMode = 'results';
   stopOnlineLoop();

@@ -58,6 +58,9 @@ export class NetClient {
     const msg = decode(raw);
     if (!msg) return;
     switch (msg.type) {
+      case 'SLED_STATE':
+        this.onSledState?.(msg);
+        break;
       case MSG.WELCOME:
         this.yourId = msg.yourId;
         this.onWelcome?.();

@@ -1,5 +1,32 @@
 # Stick Fight Web
 
+**Sketch Sled** is a separate drawn-track competition for **1–8 online players**.
+Choose it in the online lobby, ready up and start. The Local menu offers **solo
+practice** for this mode (the combat modes still support two local players).
+
+Everyone privately draws and tests for **two minutes**, with unlimited ink.
+Draw freehand or straight lines, erase whole strokes, undo/redo, zoom with the
+wheel, and pan with middle/right drag or the Pan tool. The start flag is fixed.
+**Space** switches between testing and editing. **A/D or left/right arrows**
+lean the sled; **R** retries. Lean changes rotation only; gravity drives travel.
+There are no brakes, jump or tuck actions.
+
+A jump qualifies after at least 0.2 seconds airborne and **0.5 seconds of stable
+landing**. The latest layout with a successful test landing is saved for the
+tour; untested later edits do not replace it. If nothing qualifies, that
+player's stop uses the example course. When drawing ends, tracks lock and the
+group visits each author's course in join order. Each stop has a four-second
+preview, **45 seconds of simultaneous riding**, then five seconds of results.
+Riders are non-colliding ghosts with individual following cameras. Retries
+preserve your best landed jump on that course; crashes and falling out never
+bank pending airtime. Attempts are limited to 30 seconds within each ride window.
+
+Course points equal one plus the number of lower-scoring riders; ties receive
+equal points, and zero landed airtime earns zero points. Total points decide
+the championship, including shared wins. A departed author's locked course
+stays in the tour; remaining players can continue solo. Local practice uses
+the same rules and offers a button to start the tour early.
+
 A 2–8 player arena game for the browser, with saber duels, blaster battles,
 wild-west showdowns and co-op sword survival. One machine
 runs the server, which both serves the game page and runs the authoritative

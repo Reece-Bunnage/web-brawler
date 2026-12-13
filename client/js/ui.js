@@ -74,6 +74,7 @@ export function showMasterClassSelect({ onStart, onBack }) {
 }
 
 function standingLine(entry, mode) {
+  if (mode.sled) return `${entry.name} — ${entry.points} points · best landing ${(entry.best / 60).toFixed(2)}s`;
   if (mode.survival) return `${entry.name} — ${entry.kills} enemies defeated · ${entry.deaths} falls`;
   if (mode.winCondition === 'kills') {
     return `${entry.name} — ${entry.kills} kill${entry.kills === 1 ? '' : 's'} · ${entry.deaths} death${entry.deaths === 1 ? '' : 's'}`;
